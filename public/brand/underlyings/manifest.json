@@ -1,0 +1,659 @@
+{
+  "TCS": {
+    "file": "TCS.svg",
+    "name": "Tata Consultancy Services",
+    "kind": "stock",
+    "wikidata": "Q13227919",
+    "commons": "TATA Consultancy Services Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:TATA_Consultancy_Services_Logo.svg",
+    "via": "commons"
+  },
+  "ITC": {
+    "file": "ITC.svg",
+    "name": "ITC",
+    "kind": "stock",
+    "wikidata": "Q1655008",
+    "commons": "ITC Limited Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:ITC_Limited_Logo.svg",
+    "via": "commons"
+  },
+  "BEL": {
+    "file": "BEL.jpg",
+    "name": "Bharat Electronics",
+    "kind": "stock",
+    "wikidata": "Q3630918",
+    "commons": "Bel logo.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Bel_logo.jpg",
+    "via": "commons"
+  },
+  "LT": {
+    "file": "LT.svg",
+    "name": "Larsen & Toubro",
+    "kind": "stock",
+    "wikidata": "Q638231",
+    "commons": "Larsen-&-Toubro-Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Larsen-%26-Toubro-Logo.svg",
+    "via": "commons"
+  },
+  "ONGC": {
+    "file": "ONGC.svg",
+    "name": "Oil & Natural Gas Corp",
+    "kind": "stock",
+    "wikidata": "Q1430541",
+    "commons": "ONGC Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:ONGC_Logo.svg",
+    "via": "commons"
+  },
+  "SBIN": {
+    "file": "SBIN.svg",
+    "name": "State Bank of India",
+    "kind": "stock",
+    "wikidata": "Q1340361",
+    "commons": "State Bank of India.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:State_Bank_of_India.svg",
+    "via": "commons"
+  },
+  "ASHOKLEY": {
+    "file": "ASHOKLEY.jpg",
+    "name": "Ashok Leyland",
+    "kind": "stock",
+    "wikidata": "Q726193",
+    "commons": "Ashok Leyland Logo.JPG",
+    "source": "https://commons.wikimedia.org/wiki/File:Ashok_Leyland_Logo.JPG",
+    "via": "commons"
+  },
+  "BAJAJ-AUTO": {
+    "file": "BAJAJ-AUTO.svg",
+    "name": "Bajaj Auto",
+    "kind": "stock",
+    "wikidata": "Q10910065",
+    "commons": "Bajaj Auto Ltd logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Bajaj_Auto_Ltd_logo.svg",
+    "via": "commons"
+  },
+  "BAJAJFINSV": {
+    "file": "BAJAJFINSV.jpg",
+    "name": "Bajaj Finserv",
+    "kind": "stock",
+    "wikidata": "Q18636352",
+    "commons": "Bajaj-Finserv-Logo.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Bajaj-Finserv-Logo.jpg",
+    "via": "commons"
+  },
+  "BANDHANBNK": {
+    "file": "BANDHANBNK.svg",
+    "name": "Bandhan Bank",
+    "kind": "stock",
+    "wikidata": "Q19882235",
+    "commons": "Bandhan Bank Svg Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Bandhan_Bank_Svg_Logo.svg",
+    "via": "commons"
+  },
+  "BHEL": {
+    "file": "BHEL.svg",
+    "name": "Bharat Heavy Electricals",
+    "kind": "stock",
+    "wikidata": "Q854820",
+    "commons": "BHEL logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:BHEL_logo.svg",
+    "via": "commons"
+  },
+  "ETERNAL": {
+    "file": "ETERNAL.png",
+    "name": "Zomato",
+    "kind": "stock",
+    "wikidata": "Q8073715",
+    "commons": "Zomato logo.png",
+    "source": "https://commons.wikimedia.org/wiki/File:Zomato_logo.png",
+    "via": "commons"
+  },
+  "FEDERALBNK": {
+    "file": "FEDERALBNK.svg",
+    "name": "Federal Bank",
+    "kind": "stock",
+    "wikidata": "Q2044983",
+    "commons": "Federal bank.logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Federal_bank.logo.svg",
+    "via": "commons"
+  },
+  "FORCEMOT": {
+    "file": "FORCEMOT.svg",
+    "name": "Force Motors",
+    "kind": "stock",
+    "wikidata": "Q1436646",
+    "commons": "Force Motors Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Force_Motors_Logo.svg",
+    "via": "commons"
+  },
+  "HEROMOTOCO": {
+    "file": "HEROMOTOCO.svg",
+    "name": "Hero MotoCorp",
+    "kind": "stock",
+    "wikidata": "Q1613763",
+    "commons": "Hero MotoCorp.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Hero_MotoCorp.svg",
+    "via": "commons"
+  },
+  "HINDZINC": {
+    "file": "HINDZINC.png",
+    "name": "Hindustan Zinc",
+    "kind": "stock",
+    "wikidata": "Q5766843",
+    "commons": "HZL Logo.png",
+    "source": "https://commons.wikimedia.org/wiki/File:HZL_Logo.png",
+    "via": "commons"
+  },
+  "IDFCFIRSTB": {
+    "file": "IDFCFIRSTB.svg",
+    "name": "IDFC First Bank",
+    "kind": "stock",
+    "wikidata": "Q22031467",
+    "commons": "Logo of IDFC First Bank.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Logo_of_IDFC_First_Bank.svg",
+    "via": "commons"
+  },
+  "IOC": {
+    "file": "IOC.svg",
+    "name": "Indian Oil Corp",
+    "kind": "stock",
+    "wikidata": "Q1289348",
+    "commons": "Indian Oil Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Indian_Oil_Logo.svg",
+    "via": "commons"
+  },
+  "JUBLFOOD": {
+    "file": "JUBLFOOD.jpg",
+    "name": "Jubilant Foodworks",
+    "kind": "stock",
+    "wikidata": "Q6301764",
+    "commons": "Jubilant FoodWorks.jpg",
+    "source": "https://commons.wikimedia.org/wiki/File:Jubilant_FoodWorks.jpg",
+    "via": "commons"
+  },
+  "KPITTECH": {
+    "file": "KPITTECH.png",
+    "name": "KPIT Technologies",
+    "kind": "stock",
+    "wikidata": "Q15822351",
+    "commons": "KPIT Technologies New Brand Visual Identity 2019.png",
+    "source": "https://commons.wikimedia.org/wiki/File:KPIT_Technologies_New_Brand_Visual_Identity_2019.png",
+    "via": "commons"
+  },
+  "LUPIN": {
+    "file": "LUPIN.svg",
+    "name": "Lupin",
+    "kind": "stock",
+    "wikidata": "Q104082429",
+    "commons": "Lupin Series logo only letters.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Lupin_Series_logo_only_letters.svg",
+    "via": "commons"
+  },
+  "MUTHOOTFIN": {
+    "file": "MUTHOOTFIN.png",
+    "name": "Muthoot Finance",
+    "kind": "stock",
+    "wikidata": "Q6943861",
+    "commons": "Muthoot-finance-logo.png",
+    "source": "https://commons.wikimedia.org/wiki/File:Muthoot-finance-logo.png",
+    "via": "commons"
+  },
+  "NTPC": {
+    "file": "NTPC.svg",
+    "name": "NTPC",
+    "kind": "stock",
+    "wikidata": "Q1967805",
+    "commons": "National Thermal Power logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:National_Thermal_Power_logo.svg",
+    "via": "commons"
+  },
+  "OIL": {
+    "file": "OIL.png",
+    "name": "Oil India",
+    "kind": "stock",
+    "wikidata": "Q7081342",
+    "commons": "Logo of Oil India Limited.png",
+    "source": "https://commons.wikimedia.org/wiki/File:Logo_of_Oil_India_Limited.png",
+    "via": "commons"
+  },
+  "PFC": {
+    "file": "PFC.svg",
+    "name": "Power Finance Corp",
+    "kind": "stock",
+    "wikidata": "Q7236317",
+    "commons": "Power Finance Corporation Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Power_Finance_Corporation_Logo.svg",
+    "via": "commons"
+  },
+  "PNB": {
+    "file": "PNB.svg",
+    "name": "Punjab National Bank",
+    "kind": "stock",
+    "wikidata": "Q2743499",
+    "commons": "Punjab National Bank.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Punjab_National_Bank.svg",
+    "via": "commons"
+  },
+  "POLYCAB": {
+    "file": "POLYCAB.png",
+    "name": "Polycab India",
+    "kind": "stock",
+    "wikidata": "Q131286598",
+    "commons": "Polycab India logo.png",
+    "source": "https://commons.wikimedia.org/wiki/File:Polycab_India_logo.png",
+    "via": "commons"
+  },
+  "RVNL": {
+    "file": "RVNL.png",
+    "name": "Rail Vikas Nigam",
+    "kind": "stock",
+    "wikidata": "Q3630472",
+    "commons": "RvnlLOGO.png",
+    "source": "https://commons.wikimedia.org/wiki/File:RvnlLOGO.png",
+    "via": "commons"
+  },
+  "SAIL": {
+    "file": "SAIL.svg",
+    "name": "Steel Authority of India",
+    "kind": "stock",
+    "wikidata": "Q1371239",
+    "commons": "Steel Authority of India logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Steel_Authority_of_India_logo.svg",
+    "via": "commons"
+  },
+  "SUZLON": {
+    "file": "SUZLON.svg",
+    "name": "Suzlon Energy",
+    "kind": "stock",
+    "wikidata": "Q1402563",
+    "commons": "Suzlon Energy logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Suzlon_Energy_logo.svg",
+    "via": "commons"
+  },
+  "TMPV": {
+    "file": "TMPV.svg",
+    "name": "Tata Motors",
+    "kind": "stock",
+    "wikidata": "Q188514",
+    "commons": "Tata Motors Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Tata_Motors_Logo.svg",
+    "via": "commons"
+  },
+  "UNIONBANK": {
+    "file": "UNIONBANK.svg",
+    "name": "Union Bank of India",
+    "kind": "stock",
+    "wikidata": "Q2004078",
+    "commons": "Union Bank of India Logo.svg",
+    "source": "https://commons.wikimedia.org/wiki/File:Union_Bank_of_India_Logo.svg",
+    "via": "commons"
+  },
+  "VOLTAS": {
+    "file": "VOLTAS.png",
+    "name": "Voltas",
+    "kind": "stock",
+    "wikidata": "Q2330976",
+    "commons": "Voltas-Limited-Logo.png",
+    "source": "https://commons.wikimedia.org/wiki/File:Voltas-Limited-Logo.png",
+    "via": "commons"
+  },
+  "ADANIENSOL": {
+    "file": "ADANIENSOL.jpg",
+    "name": "Adani Energy Solutions",
+    "kind": "stock",
+    "wikidata": "Q83472792",
+    "source": "https://en.wikipedia.org/wiki/File%3AAdani_Energy_Solution_Logo_Four_Colour_Wd.jpg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "ADANIENT": {
+    "file": "ADANIENT.svg",
+    "name": "Adani Enterprises",
+    "kind": "stock",
+    "wikidata": "Q107646415",
+    "source": "https://en.wikipedia.org/wiki/File%3AAdani_logo_2012.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "ADANIGREEN": {
+    "file": "ADANIGREEN.png",
+    "name": "Adani Green Energy",
+    "kind": "stock",
+    "wikidata": "Q83473736",
+    "source": "https://en.wikipedia.org/wiki/File%3AAdani_Green_Energy_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "ADANIPORTS": {
+    "file": "ADANIPORTS.svg",
+    "name": "Adani Ports & SEZ",
+    "kind": "stock",
+    "wikidata": "Q16058076",
+    "source": "https://en.wikipedia.org/wiki/File%3AAdani_Ports_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "ASIANPAINT": {
+    "file": "ASIANPAINT.svg",
+    "name": "Asian Paints",
+    "kind": "stock",
+    "wikidata": "Q28171825",
+    "source": "https://en.wikipedia.org/wiki/File%3AAsian_Paints_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "AXISBANK": {
+    "file": "AXISBANK.svg",
+    "name": "Axis Bank",
+    "kind": "stock",
+    "wikidata": "Q2003549",
+    "source": "https://en.wikipedia.org/wiki/File%3AAXISBank_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "BANKINDIA": {
+    "file": "BANKINDIA.png",
+    "name": "Bank of India",
+    "kind": "stock",
+    "wikidata": "Q2004439",
+    "source": "https://en.wikipedia.org/wiki/File%3ABank_of_India.png",
+    "via": "wikipedia",
+    "licence": "CC0"
+  },
+  "BHARTIARTL": {
+    "file": "BHARTIARTL.svg",
+    "name": "Bharti Airtel",
+    "kind": "stock",
+    "wikidata": "Q854867",
+    "source": "https://en.wikipedia.org/wiki/File%3ABharti_Airtel_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "CDSL": {
+    "file": "CDSL.svg",
+    "name": "Central Depository Services",
+    "kind": "stock",
+    "wikidata": "Q5060704",
+    "source": "https://en.wikipedia.org/wiki/File%3ACentral_Depository_Services_(India)_Limited.svg",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  },
+  "CIPLA": {
+    "file": "CIPLA.svg",
+    "name": "Cipla",
+    "kind": "stock",
+    "wikidata": "Q905572",
+    "source": "https://en.wikipedia.org/wiki/File%3ACipla_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "DRREDDY": {
+    "file": "DRREDDY.svg",
+    "name": "Dr Reddy's Laboratories",
+    "kind": "stock",
+    "wikidata": "Q908961",
+    "source": "https://en.wikipedia.org/wiki/File%3ADr._Reddy's_Laboratories_logo.svg",
+    "via": "wikipedia",
+    "licence": "PD"
+  },
+  "GLENMARK": {
+    "file": "GLENMARK.png",
+    "name": "Glenmark Pharma",
+    "kind": "stock",
+    "wikidata": "Q5568612",
+    "source": "https://en.wikipedia.org/wiki/File%3AGlenmark_Pharmaceuticals_logo.png",
+    "via": "wikipedia",
+    "licence": "PD"
+  },
+  "GODREJCP": {
+    "file": "GODREJCP.png",
+    "name": "Godrej Consumer Products",
+    "kind": "stock",
+    "wikidata": "Q5576809",
+    "source": "https://en.wikipedia.org/wiki/File%3AGodrej_Consumer_Products_New_Logo.png",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  },
+  "HDFCBANK": {
+    "file": "HDFCBANK.svg",
+    "name": "HDFC Bank",
+    "kind": "stock",
+    "wikidata": "Q631047",
+    "source": "https://en.wikipedia.org/wiki/File%3AHDFC_Bank_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "LAURUSLABS": {
+    "file": "LAURUSLABS.png",
+    "name": "Laurus Labs",
+    "kind": "stock",
+    "wikidata": "Q96387060",
+    "source": "https://en.wikipedia.org/wiki/File%3ALaurus_Labs_Logo.png",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  },
+  "M&M": {
+    "file": "M&M.svg",
+    "name": "Mahindra & Mahindra",
+    "kind": "stock",
+    "wikidata": "Q848059",
+    "source": "https://en.wikipedia.org/wiki/File%3AMahindra_Rise_New_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "MANKIND": {
+    "file": "MANKIND.png",
+    "name": "Mankind Pharma",
+    "kind": "stock",
+    "wikidata": "Q6750540",
+    "source": "https://en.wikipedia.org/wiki/File%3AMankind_Pharma_Corporate_Logo.png",
+    "via": "wikipedia",
+    "licence": "CC0"
+  },
+  "MARUTI": {
+    "file": "MARUTI.svg",
+    "name": "Maruti Suzuki India",
+    "kind": "stock",
+    "wikidata": "Q963718",
+    "source": "https://en.wikipedia.org/wiki/File%3AMaruti_Suzuki_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "NAUKRI": {
+    "file": "NAUKRI.png",
+    "name": "Info Edge (India)",
+    "kind": "stock",
+    "wikidata": "Q96382142",
+    "source": "https://en.wikipedia.org/wiki/File%3AInfoedgelogo.png",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "PERSISTENT": {
+    "file": "PERSISTENT.svg",
+    "name": "Persistent Systems",
+    "kind": "stock",
+    "wikidata": "Q7170401",
+    "source": "https://en.wikipedia.org/wiki/File%3APersistent_Systems_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "TATACONSUM": {
+    "file": "TATACONSUM.png",
+    "name": "Tata Consumer Products",
+    "kind": "stock",
+    "wikidata": "Q795622",
+    "source": "https://en.wikipedia.org/wiki/File%3ATATA-CONSUMER-PRODUCTS_BLUE_LOGO_Feb_13.png",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  },
+  "TATASTEEL": {
+    "file": "TATASTEEL.svg",
+    "name": "Tata Steel",
+    "kind": "stock",
+    "wikidata": "Q963101",
+    "source": "https://en.wikipedia.org/wiki/File%3ATata_Steel_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "UNITDSPR": {
+    "file": "UNITDSPR.png",
+    "name": "United Spirits",
+    "kind": "stock",
+    "wikidata": "Q17086814",
+    "source": "https://en.wikipedia.org/wiki/File%3AUnited-spirits-logo_2.png",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "AUBANK": {
+    "file": "AUBANK.png",
+    "name": "AU Small Finance Bank",
+    "kind": "stock",
+    "wikidata": "Q48729722",
+    "source": "https://en.wikipedia.org/wiki/File%3AAU-Bank-new-logo-for-GBM_1024X1024_(cropped).png",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  },
+  "BOSCHLTD": {
+    "file": "BOSCHLTD.svg",
+    "name": "Bosch",
+    "kind": "stock",
+    "wikidata": "Q234021",
+    "source": "https://en.wikipedia.org/wiki/File%3ABosch-logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "HCLTECH": {
+    "file": "HCLTECH.svg",
+    "name": "HCL Technologies",
+    "kind": "stock",
+    "wikidata": "Q5629103",
+    "source": "https://en.wikipedia.org/wiki/File%3AHCL_Technologies_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "HYUNDAI": {
+    "file": "HYUNDAI.svg",
+    "name": "Hyundai Motor India",
+    "kind": "stock",
+    "wikidata": "Q1525445",
+    "source": "https://en.wikipedia.org/wiki/File%3AHyundai_Motor_Company_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "ICICIBANK": {
+    "file": "ICICIBANK.png",
+    "name": "ICICI Bank",
+    "kind": "stock",
+    "wikidata": "Q1653258",
+    "source": "https://en.wikipedia.org/wiki/File%3AICICI_Bank_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "IDEA": {
+    "file": "IDEA.svg",
+    "name": "Vodafone Idea",
+    "kind": "stock",
+    "wikidata": "Q1656673",
+    "source": "https://en.wikipedia.org/wiki/File%3AVodafone_Idea_logo_(2026).svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "INDUSINDBK": {
+    "file": "INDUSINDBK.svg",
+    "name": "IndusInd Bank",
+    "kind": "stock",
+    "wikidata": "Q2040323",
+    "source": "https://en.wikipedia.org/wiki/File%3AIndusInd_Bank_SVG_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "INFY": {
+    "file": "INFY.svg",
+    "name": "Infosys",
+    "kind": "stock",
+    "wikidata": "Q26989",
+    "source": "https://en.wikipedia.org/wiki/File%3AInfosys_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "JINDALSTEL": {
+    "file": "JINDALSTEL.png",
+    "name": "Jindal Steel & Power",
+    "kind": "stock",
+    "wikidata": "Q1509905",
+    "source": "https://en.wikipedia.org/wiki/File%3AJindal_Steel_Limited_Logo.png",
+    "via": "wikipedia",
+    "licence": "CC BY 4.0"
+  },
+  "JSWENERGY": {
+    "file": "JSWENERGY.svg",
+    "name": "JSW Energy",
+    "kind": "stock",
+    "wikidata": "Q6108971",
+    "source": "https://en.wikipedia.org/wiki/File%3AJSW_Group_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "RBLBANK": {
+    "file": "RBLBANK.png",
+    "name": "RBL Bank",
+    "kind": "stock",
+    "wikidata": "Q13120398",
+    "source": "https://en.wikipedia.org/wiki/File%3ARBL_Bank_SVG_Logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "SIEMENS": {
+    "file": "SIEMENS.svg",
+    "name": "Siemens",
+    "kind": "stock",
+    "wikidata": "Q81230",
+    "source": "https://en.wikipedia.org/wiki/File%3ASiemens_AG_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "TATAELXSI": {
+    "file": "TATAELXSI.svg",
+    "name": "Tata Elxsi",
+    "kind": "stock",
+    "wikidata": "Q7687803",
+    "source": "https://en.wikipedia.org/wiki/File%3ATata_logo.svg",
+    "via": "wikipedia",
+    "licence": "Public domain"
+  },
+  "TORNTPHARM": {
+    "file": "TORNTPHARM.svg",
+    "name": "Torrent Pharma",
+    "kind": "stock",
+    "wikidata": "Q12430250",
+    "source": "https://en.wikipedia.org/wiki/File%3ATorrentPharmalogonew.svg",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  },
+  "WIPRO": {
+    "file": "WIPRO.svg",
+    "name": "Wipro",
+    "kind": "stock",
+    "wikidata": "Q1364176",
+    "source": "https://en.wikipedia.org/wiki/File%3AWipro_new_logo.svg",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  },
+  "COFORGE": {
+    "file": "COFORGE.png",
+    "name": "Coforge",
+    "kind": "stock",
+    "wikidata": "Q104864251",
+    "source": "https://en.wikipedia.org/wiki/File%3ACoforge-Logo.png",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  },
+  "IRFC": {
+    "file": "IRFC.png",
+    "name": "Indian Railway Fin Corp",
+    "kind": "stock",
+    "wikidata": "Q6021310",
+    "source": "https://en.wikipedia.org/wiki/File%3AIndian_Railway_Finance_Corporation.png",
+    "via": "wikipedia",
+    "licence": "CC BY-SA 4.0"
+  }
+}

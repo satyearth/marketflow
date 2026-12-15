@@ -1,0 +1,398 @@
+/**
+ * HTTP: connect Order Flow to ANY JSON API with environment variables only.
+ *
+ *   MF_PROVIDER=http
+ *   MF_HTTP_BASE_URL=http://127.0.0.1:9000        (required)
+ *   MF_HTTP_TOKEN=...                              (optional: sent as Authorization: Bearer …)
+ *   MF_HTTP_HEADERS={"x-api-key":"..."}            (optional: any extra headers, as JSON)
+ *   MF_HTTP_EXPIRIES=/expiries/{symbol}            (optional: the three paths, as templates)
+ *   MF_HTTP_CHAIN=/chain/{symbol}?expiry={expiry}
+ *   MF_HTTP_FUTURES=/futures/{symbol}?session={session}
+ *   MF_HTTP_MAP=./my-api-map.mjs                   (optional: reshape another API's JSON)
+ *   MF_HTTP_RPS=10                                 (optional: requests per second, default 10)
+ *
+ * Templates take {symbol}, {exch}, {kind}, {apiKey}, {expiry} and {session}.
+ *
+ * Two ways to use it:
+ *
+ *   1. Your API already answers in Order Flow's shapes (server/providers/types.mjs):
+ *      set MF_HTTP_BASE_URL (and the paths if yours differ). Done.
+ *   2. Your API answers in its own shapes: write a small map module with up to
+ *      three functions that turn its JSON into ours, and point MF_HTTP_MAP at
+ *      it. See examples/http-map.example.mjs. No provider code to write.
+ *
+ * Either way the answers are normalised and checked: ISO dates and epoch
+ * seconds become epoch milliseconds, missing option fields become null or 0,
+ * candles are sorted ascending, `{ data: … }` / `{ result: … }` wrappers are
+ * unwrapped. Run
+ * `MF_PROVIDER=http npm run check:provider` to see what still needs fixing.
+ */
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const DEFAULT_PATHS = {
+  expiries: '/expiries/{symbol}',
+  chain: '/chain/{symbol}?expiry={expiry}',
+  futures: '/futures/{symbol}?session={session}',
+};
+
+/** Fill a path template; every value is URL-encoded. */
+export function fillTemplate(template, values) {
+  return template.replace(/\{(\w+)\}/g, (whole, key) => (values[key] == null ? whole : encodeURIComponent(String(values[key]))));
+}
+
+/** Epoch ms from epoch ms, epoch seconds or an ISO string. */
+export function toMs(value) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number') return value < 1e11 ? value * 1000 : value;
+  const n = Number(value);
+  if (Number.isFinite(n)) return toMs(n);
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+const numOr = (value, fallback) => {
+  const n = typeof value === 'string' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : fallback;
+};
+
+const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Safely read a shallow or dotted path without prototype traversal. */
+export function getPath(obj, dotPath) {
+  if (!obj || typeof obj !== 'object' || typeof dotPath !== 'string' || !dotPath.trim()) return undefined;
+  let cur = obj;
+  for (const part of dotPath.split('.')) {
+    if (!part || FORBIDDEN_SEGMENTS.has(part) || cur == null || typeof cur !== 'object') return undefined;
+    cur = cur[part];
+  }
+  return cur;
+}
+
+const pickField = (obj, customKey, fallbacks) => {
+  if (!obj || typeof obj !== 'object') return undefined;
+  if (customKey) {
+    const v = customKey.includes('.') ? getPath(obj, customKey) : obj[customKey];
+    if (v !== undefined) return v;
+  }
+  for (const k of fallbacks) {
+    if (obj[k] !== undefined) return obj[k];
+  }
+  return undefined;
+};
+
+/** `{ data: … }` and `{ result: … }` wrappers, or custom fieldMap.dataPath. */
+const unwrap = (json, fieldMap = null) => {
+  if (fieldMap?.dataPath) {
+    const inner = getPath(json, fieldMap.dataPath);
+    if (inner !== undefined) return inner;
+  }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) return json;
+  if ('data' in json) return json.data;
+  if ('result' in json) return json.result;
+  return json;
+};
+const isoDate = value => {
+  if (typeof value !== 'string') return null;
+  const m = value.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
+};
+
+export function normaliseExpiries(json, fieldMap = null) {
+  const list = unwrap(json, fieldMap);
+  const customArr = fieldMap?.expiriesKey ? pickField(list, fieldMap.expiriesKey, ['expiries']) : undefined;
+  const raw = Array.isArray(customArr) ? customArr : Array.isArray(list) ? list : list?.expiries ?? [];
+  return [...new Set(raw.map(isoDate).filter(Boolean))].sort();
+}
+
+function normaliseLeg(leg, fm = null) {
+  if (!leg || typeof leg !== 'object') return undefined;
+  const ltp = numOr(pickField(leg, fm?.ltpKey, ['ltp', 'last_price', 'lastPrice', 'close']), 0);
+  return {
+    ltp,
+    prevClose: numOr(pickField(leg, fm?.prevCloseKey, ['prevClose', 'prev_close', 'close_price']), null),
+    oi: numOr(pickField(leg, fm?.oiKey, ['oi', 'openInterest', 'open_interest']), 0),
+    prevOi: numOr(pickField(leg, fm?.prevOiKey, ['prevOi', 'prev_oi']), null),
+    volume: numOr(pickField(leg, fm?.volumeKey, ['volume', 'vol']), 0),
+    prevVolume: numOr(leg.prevVolume, null),
+    avgPrice: numOr(leg.avgPrice ?? leg.average_price ?? leg.vwap, ltp),
+    iv: numOr(pickField(leg, fm?.ivKey, ['iv', 'impliedVolatility']), null),
+    bid: numOr(leg.bid ?? leg.bidPrice ?? leg.bid_price, 0),
+    ask: numOr(leg.ask ?? leg.askPrice ?? leg.ask_price, 0),
+    bidQty: numOr(leg.bidQty ?? leg.bid_qty, 0),
+    askQty: numOr(leg.askQty ?? leg.ask_qty, 0),
+    dayHigh: numOr(leg.dayHigh ?? leg.high, null),
+    dayLow: numOr(leg.dayLow ?? leg.low, null),
+    lastTradeAt: toMs(leg.lastTradeAt),
+    delta: numOr(pickField(leg, fm?.deltaKey, ['delta']), null),
+  };
+}
+
+export function normaliseChain(json, expiry, fieldMap = null) {
+  const c = unwrap(json, fieldMap) ?? {};
+  const rawStrikes = pickField(c, fieldMap?.strikesKey, ['strikes', 'records']) ?? [];
+  const strikes = (Array.isArray(rawStrikes) ? rawStrikes : [])
+    .map(row => ({
+      strike: numOr(pickField(row, fieldMap?.strikeKey, ['strike', 'strike_price', 'strikePrice']), NaN),
+      call: normaliseLeg(pickField(row, fieldMap?.callKey, ['call', 'CE', 'ce']), fieldMap),
+      put: normaliseLeg(pickField(row, fieldMap?.putKey, ['put', 'PE', 'pe']), fieldMap),
+    }))
+    .filter(row => Number.isFinite(row.strike) && (row.call || row.put))
+    .sort((a, b) => a.strike - b.strike);
+  return {
+    expiry: isoDate(c.expiry) ?? expiry,
+    at: toMs(c.at) ?? Date.now(),
+    spot: numOr(pickField(c, fieldMap?.spotKey, ['spot', 'underlying_price', 'underlyingValue', 'ltp']), 0),
+    prevClose: numOr(pickField(c, fieldMap?.prevCloseKey, ['prevClose', 'prev_close']), null),
+    atm: numOr(c.atm, null),
+    strikes,
+  };
+}
+
+export function normaliseFutures(json, fieldMap = null) {
+  const list = unwrap(json, fieldMap);
+  const customMonths = fieldMap?.futuresMonthsKey ? pickField(list, fieldMap.futuresMonthsKey, ['months']) : undefined;
+  const raw = Array.isArray(customMonths) ? customMonths : Array.isArray(list) ? list : list?.months ?? [];
+  return raw
+    .map(month => ({
+      date: isoDate(pickField(month, fieldMap?.futuresDateKey, ['date', 'expiry'])),
+      prevClose: numOr(month.prevClose ?? month.prev_close, null),
+      prevOi: numOr(month.prevOi ?? month.prev_oi, null),
+      candles: (pickField(month, fieldMap?.candlesKey, ['candles']) ?? [])
+        .map(c => (Array.isArray(c)
+          // [time, close, oi] or OHLC rows [time, open, high, low, close, volume, oi]
+          ? { at: toMs(c[0]), close: numOr(c.length >= 5 ? c[4] : c[1], NaN), oi: numOr(c.length >= 7 ? c[6] : c[2], 0) }
+          : { at: toMs(c.at ?? c.time ?? c.timestamp), close: numOr(c.close, NaN), oi: numOr(c.oi, 0) }))
+        .filter(c => c.at != null && Number.isFinite(c.close))
+        .sort((a, b) => a.at - b.at),
+    }))
+    .filter(month => month.date)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 3);
+}
+
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const FORBIDDEN_HEADER_NAMES = new Set([
+  '__proto__', 'constructor', 'prototype', 'host', 'content-length',
+  'transfer-encoding', 'connection', 'keep-alive', 'upgrade', 'te', 'trailer',
+]);
+const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+function isBlockedMetadataOrUnspecifiedHost(rawHost) {
+  const host = String(rawHost || '').toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  if (!host) return true;
+  if (host === '0.0.0.0' || host === '::' || host === 'metadata' || host === 'metadata.google.internal' || host.endsWith('.internal')) {
+    return true;
+  }
+  if (/^169\.254\.\d+\.\d+$/.test(host) || /^::ffff:169\.254\./.test(host) || /^::ffff:0\.0\.0\.0$/.test(host)) {
+    return true;
+  }
+  if (/^fe80:/i.test(host)) return true;
+  return false;
+}
+
+export function parseSafeHeaders(rawHeaders) {
+  if (!rawHeaders) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(rawHeaders);
+  } catch {
+    throw new Error('MF_HTTP_HEADERS must be JSON, e.g. {"x-api-key":"..."}');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('MF_HTTP_HEADERS must be a JSON object of header key/value pairs.');
+  }
+  const safe = {};
+  for (const [k, v] of Object.entries(parsed)) {
+    const key = String(k).trim();
+    const lower = key.toLowerCase();
+    if (!key || FORBIDDEN_HEADER_NAMES.has(lower) || !HEADER_NAME_RE.test(key)) {
+      throw new Error(`Invalid or forbidden header name: ${key}`);
+    }
+    if (typeof v !== 'string' || /[\r\n\0]/.test(v)) {
+      throw new Error(`Invalid header value for ${key}`);
+    }
+    safe[key] = v;
+  }
+  return safe;
+}
+
+function parseRetryAfterMs(headersObj) {
+  const raw = headersObj && typeof headersObj.get === 'function' ? headersObj.get('retry-after') : null;
+  if (!raw) return null;
+  const secs = Number(raw);
+  if (Number.isFinite(secs) && secs >= 0) return Math.min(5_000, Math.max(100, Math.round(secs * 1000)));
+  const at = Date.parse(raw);
+  if (Number.isFinite(at)) return Math.min(5_000, Math.max(100, at - Date.now()));
+  return null;
+}
+
+export function validateHttpBaseUrl(rawUrl, allowInsecureRemote = false) {
+  if (!rawUrl) throw new Error('Set MF_HTTP_BASE_URL to your API (see docs/PROVIDERS.md).');
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { throw new Error('Base URL must be a valid http(s) URL.'); }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Only http:// and https:// URLs are allowed for Custom HTTP connections.');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Do not embed credentials inside URLs. Use Token or Headers fields instead.');
+  }
+  const hostname = parsed.hostname.toLowerCase();
+  if (isBlockedMetadataOrUnspecifiedHost(hostname)) {
+    throw new Error('Link-local, cloud metadata, and unspecified hosts (169.254.x.x / 0.0.0.0) are not allowed.');
+  }
+  if (parsed.protocol === 'http:' && !LOOPBACK_HOSTS.has(hostname) && !allowInsecureRemote) {
+    throw new Error('Remote API endpoints must use https:// (plain http:// is restricted to localhost/127.0.0.1).');
+  }
+  return rawUrl.replace(/\/+$/, '');
+}
+
+export function createHttpProvider(universe, env = process.env, fetcher = globalThis.fetch) {
+  let base = (env.MF_HTTP_BASE_URL || '').replace(/\/+$/, '');
+  const paths = {
+    expiries: env.MF_HTTP_EXPIRIES || DEFAULT_PATHS.expiries,
+    chain: env.MF_HTTP_CHAIN || DEFAULT_PATHS.chain,
+    futures: env.MF_HTTP_FUTURES || DEFAULT_PATHS.futures,
+  };
+  const perSecond = Math.max(1, numOr(env.MF_HTTP_RPS, 10));
+  let map = {};
+  let fieldMap = null;
+  if (env.MF_HTTP_FIELD_MAP) {
+    try {
+      const parsed = JSON.parse(env.MF_HTTP_FIELD_MAP);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) fieldMap = parsed;
+    } catch { /* validated in init */ }
+  }
+
+  const headers = { Accept: 'application/json' };
+  if (env.MF_HTTP_TOKEN) headers.Authorization = `Bearer ${env.MF_HTTP_TOKEN}`;
+
+  // A token bucket: at most `perSecond` requests in any second.
+  const stamps = [];
+  async function slot() {
+    for (;;) {
+      const now = Date.now();
+      while (stamps.length && now - stamps[0] >= 1000) stamps.shift();
+      if (stamps.length < perSecond) { stamps.push(now); return; }
+      await new Promise(resolve => setTimeout(resolve, 1000 - (now - stamps[0]) + 5));
+    }
+  }
+
+  const TIMEOUT_MS = 20_000;
+  const RETRIES = 2;
+
+  async function get(template, u, extra = {}) {
+    const url = base + fillTemplate(template, { symbol: u.symbol, exch: u.exch, kind: u.kind, apiKey: u.apiKey, ...extra });
+    let lastError;
+    let nextDelayMs = null;
+    for (let attempt = 0; attempt <= RETRIES; attempt++) {
+      if (attempt > 0) {
+        await new Promise(resolve => setTimeout(resolve, nextDelayMs ?? (200 * 3 ** (attempt - 1))));
+        nextDelayMs = null;
+      }
+      await slot();
+      try {
+        const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
+        const response = await fetcher(url, { headers, redirect: 'manual', ...(signal ? { signal } : {}) });
+        if (response.status >= 300 && response.status < 400) {
+          throw new Error(`3xx redirect blocked on ${url.replace(base, '')} to protect API credentials.`);
+        }
+        if (response.ok) {
+          if (typeof response.text === 'function') {
+            const rawText = await response.text();
+            try {
+              return rawText ? JSON.parse(rawText) : null;
+            } catch {
+              throw new Error(`Invalid JSON response from ${url.replace(base, '')}.`);
+            }
+          }
+          return response.json();
+        }
+        nextDelayMs = response.status === 429 || response.status === 503 ? parseRetryAfterMs(response.headers) : null;
+        lastError = new Error(`${response.status} ${response.statusText || ''} from ${url.replace(base, '')}`.trim());
+        if (response.status !== 429 && response.status < 500) throw lastError;
+      } catch (err) {
+        lastError = err;
+        if (err instanceof Error && (err.message.startsWith('Invalid JSON response') || (/^(3xx|\d{3}\s)/.test(err.message) && !/^(429|5\d\d)\s/.test(err.message)))) throw err;
+      }
+    }
+    throw lastError;
+  }
+
+  const validKinds = new Set(['live', 'delayed', 'recorded', 'reconstructed', 'simulated']);
+  const dataKind = validKinds.has(env.MF_HTTP_DATA_KIND) ? env.MF_HTTP_DATA_KIND : 'live';
+
+  return {
+    id: 'http',
+    label: env.MF_HTTP_LABEL || 'Your API',
+    dataKind,
+
+    async init() {
+      base = validateHttpBaseUrl(env.MF_HTTP_BASE_URL || '', env.MF_HTTP_ALLOW_INSECURE_REMOTE === '1' || fetcher !== globalThis.fetch);
+      if (env.MF_HTTP_HEADERS) {
+        Object.assign(headers, parseSafeHeaders(env.MF_HTTP_HEADERS));
+      }
+      if (env.MF_HTTP_FIELD_MAP) {
+        try {
+          const parsed = JSON.parse(env.MF_HTTP_FIELD_MAP);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) fieldMap = parsed;
+        } catch {
+          throw new Error('Custom HTTP field mapping must be valid JSON.');
+        }
+      }
+      if (env.MF_HTTP_MAP) {
+        const mod = await import(pathToFileURL(path.resolve(env.MF_HTTP_MAP)).href);
+        map = mod.default ?? mod;
+      }
+    },
+
+    ...(env.MF_HTTP_INSTRUMENTS ? {
+      async instruments() {
+        const dummy = { symbol: 'ALL', exch: 'ALL', kind: 'all', apiKey: 'ALL' };
+        const json = await get(env.MF_HTTP_INSTRUMENTS, dummy);
+        const raw = unwrap(map.instruments ? map.instruments(json) : json);
+        const rows = Array.isArray(raw) ? raw : raw?.instruments ?? [];
+        const cat = new Map(universe.map(u => [u.symbol, u]));
+        const out = rows
+          .filter(r => r && typeof r.symbol === 'string')
+          .map(r => {
+            const sym = r.symbol.toUpperCase();
+            const baseU = cat.get(sym);
+            const exch = String(r.exch || baseU?.exch || 'NSE').toUpperCase();
+            const kind = r.kind === 'index' || baseU?.kind === 'index' ? 'index' : 'stock';
+            return {
+              ...(baseU ?? {}),
+              symbol: sym,
+              name: r.name ?? baseU?.name ?? sym,
+              apiKey: r.apiKey ?? baseU?.apiKey ?? `${exch}:${sym}`,
+              lot: numOr(r.lot, baseU?.lot ?? 1),
+              kind,
+              exch,
+              sector: kind === 'index' ? undefined : (r.sector ?? baseU?.sector ?? 'other'),
+              expiries: Array.isArray(r.expiries) ? r.expiries : baseU?.expiries,
+              hasOptions: r.hasOptions ?? true,
+              hasFutures: r.hasFutures ?? true,
+              supported: r.supported ?? true,
+              source: 'provider',
+            };
+          });
+        return out.length ? out : universe;
+      },
+    } : {}),
+
+    async expiries(u) {
+      const json = await get(paths.expiries, u);
+      return normaliseExpiries(map.expiries ? map.expiries(json, u) : json, fieldMap);
+    },
+
+    async optionChain(u, expiry) {
+      const json = await get(paths.chain, u, { expiry });
+      return normaliseChain(map.optionChain ? map.optionChain(json, u, expiry) : json, expiry, fieldMap);
+    },
+
+    async futures(u, session) {
+      const json = await get(paths.futures, u, { session });
+      return normaliseFutures(map.futures ? map.futures(json, u, session) : json, fieldMap);
+    },
+  };
+}

@@ -1,0 +1,31 @@
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local runtime state, encrypted credentials, keys, caches & lockfiles
+server/data/
+data/archive/.cache/
+data/archive/*.json.gz
+data/recorded/*.json.gz
+*.key
+config.enc.json
+.launcher.lock
+
+# Local environment overrides & secrets
+.env
+.env.*
+!.env.example
+
+# Logs, temporary test artifacts & screenshots
+*.log
+*.tmp
+scratch/
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
