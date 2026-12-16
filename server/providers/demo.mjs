@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { getLatestTradingSessionDate, isMarketSessionTime } from '../../src/lib/marketSession.ts';
+import { getLatestTradingSessionDate, isMarketSessionTime } from '../../src/domain/marketSession.ts';
 
 const MINUTE = 60_000;
 const SESSION_MINUTES = 375; // 09:15 to 15:30

@@ -1,5 +1,5 @@
 {
-  "name": "order-flow",
+  "name": "marketflow",
   "version": "1.0.0",
   "private": true,
   "description": "MarketFlow: free, local-first Indian index and stock F&O analytics workbench (source-available under PolyForm Noncommercial 1.0.0; built upon Order Flow) with Demo Mode and bring-your-own-API connection.",

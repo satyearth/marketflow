@@ -121,6 +121,6 @@ MarketFlow is an analytical and educational market-data visualizer. Indicators s
 
 - **Windows (`win32 x64`):** Fresh clean-room installation, `npm ci`, production build, launcher startup/restart/shutdown, encrypted config persistence, and Microsoft Edge CDP 9-route inspection verified.
 - **macOS & Linux (`install.sh` / `start.sh`):** POSIX `sh` syntax with LF line endings inspected statically; not live-tested on physical macOS/Linux hosts in this environment.
-- **Demo & Synthetic Fixtures:** `demo` mode (`server/checkProvider.mjs`), `recorded` (`server/recorded.test.ts` synthetic replay fixtures), and `archive` (`server/archive.test.ts` synthetic Bhavcopy fixtures) all pass contract checks without redistributing proprietary exchange datasets.
+- **Demo & Synthetic Fixtures:** `demo` mode (`server/checkProvider.mjs`), `recorded` (`tests/server/recorded.test.ts` synthetic replay fixtures), and `archive` (`tests/server/archive.test.ts` synthetic Bhavcopy fixtures) all pass contract checks without redistributing proprietary exchange datasets.
 - **Upstox & Custom HTTP Adapters:** Verified against mocked API contracts and SSRF/security test suites; live `upstox` execution requires a user-supplied `UPSTOX_ACCESS_TOKEN`.
 - **Publishing Note:** No upstream git remote change, push, GitHub release, or deployment has been performed in this repository yet.

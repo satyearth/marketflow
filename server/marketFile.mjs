@@ -1,7 +1,7 @@
 /**
  * The market file (schema 1): every underlying's option chain at its nearest
  * live expiry, one series each, in the compact form the page reads with
- * `parseMarketFile` (src/features/options-scanner/contractScanModel.ts). The
+ * `parseMarketFile` (src/domain/contractScanModel.ts). The
  * round trip is pinned by marketFile.test.ts.
  *
  * Input is a provider's OptionChain (server/providers/types.mjs): rupees and

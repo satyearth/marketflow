@@ -1,6 +1,6 @@
 # MarketFlow — Financial Validation & Quantitative Reference
 
-> **Verification Basis:** Every formula, unit convention, boundary condition, and reference test below is verified against the source code and executed via `src/features/market-flow/financialValidation.test.ts`, `src/features/option-chain/optionChainModel.test.ts`, `src/features/futures/futuresAnalyticsModel.test.ts`, `src/features/open-interest/oiAnalyticsModel.test.ts`, and `server/archive.test.ts`.
+> **Verification Basis:** Every formula, unit convention, boundary condition, and reference test below is verified against the source code and executed via `tests/domain/financialValidation.test.ts`, `tests/pages/optionChainModel.test.ts`, `tests/pages/futuresAnalyticsModel.test.ts`, `tests/pages/oiAnalyticsModel.test.ts`, and `tests/server/archive.test.ts`.
 
 ---
 
@@ -12,7 +12,7 @@
 | **Open Interest (`oi`, `prevOi`)** | **Units** (shares, not lots) | `demo.mjs` generates lot multiples (`* lot`); `archive.mjs` reads `OpnIntrst` (already units in NSE/BSE UDiFF); `upstox.mjs` reads `m.oi` (units). |
 | **Volume (`volume`)** | **Units** (shares) | NSE UDiFF reports contracts (`* lot`), BSE UDiFF reports units (`* 1`). `unitsTraded()` in `server/archive.mjs` infers contract vs. unit reporting from turnover (`TtlTrfVal`). |
 | **Implied Volatility (`iv`)** | Percentage (`14.2` = `14.2%`) | Preserved from provider (`vendor`) or solved via BS (`model`). |
-| **Timestamps (`at`, `t`, `lastTradeAt`)** | Epoch milliseconds (UTC) | Formatted and bucketed in IST (`UTC+05:30`, no DST) via `marketParts()` in `src/lib/marketSession.ts`. |
+| **Timestamps (`at`, `t`, `lastTradeAt`)** | Epoch milliseconds (UTC) | Formatted and bucketed in IST (`UTC+05:30`, no DST) via `marketParts()` in `src/domain/marketSession.ts`. |
 
 ---
 

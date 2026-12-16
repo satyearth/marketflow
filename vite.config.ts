@@ -8,7 +8,6 @@ import widgetScope from './scripts/postcss-widget-scope.mjs';
 import bucketSelectors from './scripts/postcss-bucket-selectors.mjs';
 
 export default defineConfig({
-  define: { __UI_TOOL_ONLY__: JSON.stringify('market-flow') },
   plugins: [react()],
   css: { postcss: { plugins: [widgetScope(), bucketSelectors()] } },
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
@@ -31,9 +30,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
-    include: ['src/**/*.{test,spec}.{ts,tsx}', 'server/**/*.test.ts'],
+    include: ['tests/**/*.{test,spec}.{ts,tsx}'],
     environmentOptions: { jsdom: { url: 'http://localhost/' } },
-    setupFiles: './src/setupTests.ts',
+    setupFiles: './tests/setupTests.ts',
     testTimeout: 30000,
     hookTimeout: 30000,
   },

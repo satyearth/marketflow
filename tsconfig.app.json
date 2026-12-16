@@ -20,5 +20,5 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "tests/setupTests.ts", "tests/components", "tests/domain", "tests/pages"]
 }

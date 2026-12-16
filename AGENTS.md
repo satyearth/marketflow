@@ -15,8 +15,9 @@ This repository hosts **MarketFlow** (created by **Satyarth Ranjan** on top of t
 ├── examples/                  # Custom HTTP JSON bridge server & field-mapping examples
 ├── public/                    # underlyings.json, verified public/brand/underlyings/ assets, favicon.svg
 ├── scripts/                   # install.mjs, launch.mjs, dev.mjs, record-session.mjs, fetch-nse-archive.mjs, PostCSS plugins
-├── server/                    # index.mjs, configStore.mjs, logos.mjs, marketFile.mjs, archive.mjs, checkProvider.mjs, providers/, tests
-├── src/                       # components/, features/, hooks/, lib/, styles/, utils/, App.tsx, main.tsx
+├── server/                    # index.mjs, configStore.mjs, logos.mjs, marketFile.mjs, archive.mjs, checkProvider.mjs, providers/
+├── src/                       # app/, components/{layout,ui}/, domain/, hooks/, pages/, services/, styles/, assets/
+├── tests/                     # setupTests.ts, components/, domain/, pages/, server/
 ├── AGENTS.md                  # Primary coding-agent guidance (this file)
 ├── README.md                  # Primary user & installation documentation
 ├── LICENSE                    # PolyForm Noncommercial 1.0.0 license

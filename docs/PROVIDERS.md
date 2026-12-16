@@ -7,10 +7,10 @@ MarketFlow talks only to its own backend (`server/index.mjs`). Every data source
 | Provider ID | Mode / Provenance | Verification Status | Notes & Capabilities |
 |---|---|---|---|
 | `demo` | `simulated` | **Verified locally** | Deterministic synthetic F&O spots, 1m Brownian-bridge futures candles, and European Black-Scholes option chains (`r = 6.5%`, `q = 0`). No credentials needed. |
-| `recorded` | `recorded` | **Verified with synthetic fixtures** | Replays local 1m futures & static option snapshot `.json.gz` files (`data/recorded/`, excluded from public distribution due to exchange/vendor terms; `server/recorded.test.ts` tests full contract via synthetic temp fixtures). |
-| `archive` | `reconstructed` | **Verified with synthetic fixtures** | Reads local EOD Bhavcopy data (`data/archive/`, excluded from public distribution; `server/archive.test.ts` tests Bhavcopy parsing & reconstruction via synthetic CSV fixtures). |
-| `upstox` | `live` / `delayed` | **Mock-tested** | Implemented against Upstox v2/v3 REST endpoints & gzipped NSE/BSE instrument master (`server/upstox.test.ts`). Live run requires user-supplied `UPSTOX_ACCESS_TOKEN`. |
-| `http` | Configurable (`live` / `delayed` / `recorded`) | **Mock-tested** | Configurable REST JSON bridge supporting custom endpoint paths, auth headers/tokens, and UI JSON `fieldMap` (`server/http.test.ts`). |
+| `recorded` | `recorded` | **Verified with synthetic fixtures** | Replays local 1m futures & static option snapshot `.json.gz` files (`data/recorded/`, excluded from public distribution due to exchange/vendor terms; `tests/server/recorded.test.ts` tests full contract via synthetic temp fixtures). |
+| `archive` | `reconstructed` | **Verified with synthetic fixtures** | Reads local EOD Bhavcopy data (`data/archive/`, excluded from public distribution; `tests/server/archive.test.ts` tests Bhavcopy parsing & reconstruction via synthetic CSV fixtures). |
+| `upstox` | `live` / `delayed` | **Mock-tested** | Implemented against Upstox v2/v3 REST endpoints & gzipped NSE/BSE instrument master (`tests/server/upstox.test.ts`). Live run requires user-supplied `UPSTOX_ACCESS_TOKEN`. |
+| `http` | Configurable (`live` / `delayed` / `recorded`) | **Mock-tested** | Configurable REST JSON bridge supporting custom endpoint paths, auth headers/tokens, and UI JSON `fieldMap` (`tests/server/http.test.ts`). |
 
 ## Normalized Data Contract (`server/providers/types.mjs`)
 
@@ -38,4 +38,4 @@ Major Indian broker APIs (`zerodha-kite`, `dhan`, `angel-one`, `fyers`, `groww`,
 1. Copy `server/providers/template.mjs` to `server/providers/<broker>.mjs` and implement `init`, `expiries`, `optionChain`, and `futures` (converting paise -> rupees, lots -> units, and sorting candles oldest-first).
 2. Register the adapter in `server/providers/index.mjs` and `server/providers/registry.mjs`, and document any env overrides in `.env.example`.
 3. Validate against contract assertions: `MF_PROVIDER=<broker> npm run check:provider`.
-4. Add unit/contract tests using mocked fixtures matching `server/upstox.test.ts` before attempting live verification.
+4. Add unit/contract tests using mocked fixtures matching `tests/server/upstox.test.ts` before attempting live verification.

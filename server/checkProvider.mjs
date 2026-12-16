@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodeSeries } from './marketFile.mjs';
 import { createProvider } from './providers/index.mjs';
-import { filterLiveExpiries, getLatestTradingSessionDate } from '../src/lib/marketSession.ts';
+import { filterLiveExpiries, getLatestTradingSessionDate } from '../src/domain/marketSession.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fallbackUniverse = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/underlyings.json'), 'utf8')).underlyings;

@@ -37,7 +37,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { buildSession, parseBhavcopy, unzipFirst } from '../server/archive.mjs';
-import { getLatestTradingSessionDate } from '../src/lib/marketSession.ts';
+import { getLatestTradingSessionDate } from '../src/domain/marketSession.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(ROOT, process.env.MF_ARCHIVE_DIR || 'data/archive');

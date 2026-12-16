@@ -23,7 +23,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createProvider } from '../server/providers/index.mjs';
-import { filterLiveExpiries } from '../src/lib/marketSession.ts';
+import { filterLiveExpiries } from '../src/domain/marketSession.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'data/recorded');

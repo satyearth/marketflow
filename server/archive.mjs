@@ -4,7 +4,7 @@
  * so Vitest and server modules can import it cleanly.
  */
 import { inflateRawSync } from 'node:zlib';
-import { filterLiveExpiries } from '../src/lib/marketSession.ts';
+import { filterLiveExpiries } from '../src/domain/marketSession.ts';
 
 const MINUTE = 60_000;
 const SESSION_MINUTES = 375;

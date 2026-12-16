@@ -17,19 +17,19 @@ Local Node.js HTTP Server (server/index.mjs :8787)
 
 ## Frontend Architecture (`src/`)
 
-- **Routing & Shell:** `BrowserRouter` (`src/main.tsx`) + lazy-loaded route splitting (`src/App.tsx`) wrapped in `WorkspaceLayout` / `AppShell` (`src/components/chrome/WorkspaceLayout.tsx`, `AppShell.tsx`).
+- **Routing & Shell:** `BrowserRouter` (`src/app/main.tsx`) + lazy-loaded route splitting (`src/app/App.tsx`) wrapped in `WorkspaceLayout` / `AppShell` (`src/components/layout/WorkspaceLayout.tsx`, `AppShell.tsx`).
 - **9 Application Routes:**
-  1. `/overview` — Index derivatives grid, directional breadth, build-up matrix, leaders, sector summary (`src/features/overview/OverviewPage.tsx`)
-  2. `/market-flow` — Individual-instrument fan chart (`FlowFanChart`), sector leadership, ranked flow tiles, table view, and detail drawer (`src/features/market-flow/`)
-  3. `/sectors` — Equity sector median ranking separating benchmark indices (`src/features/sectors/SectorsPage.tsx`)
-  4. `/option-chain` — Complete-chain analytics, sticky CE/Strike/PE table, 7 analytics charts, and Strategy Payoff Calculator (`src/features/option-chain/`)
-  5. `/futures` — Near/Next/Far scanner, basis, carry, rollover tracker, and candlestick charts (`src/features/futures/`)
-  6. `/open-interest` — Build-up scanner, 4-quadrant scatter, gainers/losers, and sector OI breakdown (`src/features/open-interest/`)
-  7. `/setup` — Broker-neutral onboarding (`Demo Mode` vs `Your Own API`), connection test, disconnect, and credential removal (`src/features/setup/ApiSetupPage.tsx`)
-  8. `/settings` — Density, number formatting (`Lakh/Cr` vs `K/M`), default filters, and local reset (`src/features/settings/SettingsPage.tsx`)
-  9. `/help` — Beginner-friendly searchable accordion covering installation, API setup, derivatives concepts, provenance, and troubleshooting (`src/features/help/HelpPage.tsx`)
-- **Design System:** Light-only Ledger Slate tokens (`#2563EB` accent, `#F8FAFC` background, `#FFFFFF` cards/sidebar, `#E2E8F0` borders, `#15803D` positive, `#B91C1C` negative) centralized in `src/styles/design-system.css` and `src/features/shared/analytics.css`.
-- **Client Request Lifecycle:** `sharedFetch()` (`src/lib/requestCache.ts`) deduplicates concurrent GET requests while isolating per-caller `AbortSignal`s; `saveConfig` / `deleteConfig` fire `orderflow:provider-changed` and clear request caches cleanly.
+  1. `/overview` — Index derivatives grid, directional breadth, build-up matrix, leaders, sector summary (`src/pages/overview/OverviewPage.tsx`)
+  2. `/market-flow` — Individual-instrument fan chart (`FlowFanChart`), sector leadership, ranked flow tiles, table view, and detail drawer (`src/pages/market-flow/`)
+  3. `/sectors` — Equity sector median ranking separating benchmark indices (`src/pages/sectors/SectorsPage.tsx`)
+  4. `/option-chain` — Complete-chain analytics, sticky CE/Strike/PE table, 7 analytics charts, and Strategy Payoff Calculator (`src/pages/option-chain/`)
+  5. `/futures` — Near/Next/Far scanner, basis, carry, rollover tracker, and candlestick charts (`src/pages/futures/`)
+  6. `/open-interest` — Build-up scanner, 4-quadrant scatter, gainers/losers, and sector OI breakdown (`src/pages/open-interest/`)
+  7. `/setup` — Broker-neutral onboarding (`Demo Mode` vs `Your Own API`), connection test, disconnect, and credential removal (`src/pages/setup/ApiSetupPage.tsx`)
+  8. `/settings` — Density, number formatting (`Lakh/Cr` vs `K/M`), default filters, and local reset (`src/pages/settings/SettingsPage.tsx`)
+  9. `/help` — Beginner-friendly searchable accordion covering installation, API setup, derivatives concepts, provenance, and troubleshooting (`src/pages/help/HelpPage.tsx`)
+- **Design System:** Light-only Ledger Slate tokens (`#2563EB` accent, `#F8FAFC` background, `#FFFFFF` cards/sidebar, `#E2E8F0` borders, `#15803D` positive, `#B91C1C` negative) centralized in `src/styles/design-system.css` and `src/styles/analytics.css`.
+- **Client Request Lifecycle:** `sharedFetch()` (`src/services/requestCache.ts`) deduplicates concurrent GET requests while isolating per-caller `AbortSignal`s; `saveConfig` / `deleteConfig` fire `orderflow:provider-changed` and clear request caches cleanly.
 
 ## Backend Architecture (`server/`)
 
@@ -40,7 +40,7 @@ Local Node.js HTTP Server (server/index.mjs :8787)
   - `switchProvider(cfg)` increments `buildEpoch` to abort in-flight workers cleanly and clears `ladderCache`, `futuresCache`, and `chainCache`.
 - **Dynamic Instrument Discovery:** On `init()`, providers may expose `instruments()` (`upstox`, `demo`, `recorded`, `archive`, optional `MF_HTTP_INSTRUMENTS`), falling back cleanly to `public/underlyings.json` and marking unavailable instruments `supported: false`.
 - **Logo Resolution (`server/logos.mjs`):** Local-first resolution checks `public/brand/underlyings/manifest.json` -> `<dataDir>/logo-cache/` -> `https://api.dharun.dev` (4 concurrent workers, 15m negative cache, magic-byte & SVG active-content validation) -> crisp symbol monogram fallback.
-- **Session Calendar (`src/lib/marketSession.ts`):** Shared between server and browser so IST timestamps (`UTC+05:30`), weekends, NSE holidays (mapped through 2027), Closing Auction (`15:40` post-`2026-08-03`), and expiry rollover cutoffs stay synchronized.
+- **Session Calendar (`src/domain/marketSession.ts`):** Shared between server and browser so IST timestamps (`UTC+05:30`), weekends, NSE holidays (mapped through 2027), Closing Auction (`15:40` post-`2026-08-03`), and expiry rollover cutoffs stay synchronized.
 
 ## Runtime Lifecycle (`scripts/install.mjs`, `scripts/launch.mjs`)
 

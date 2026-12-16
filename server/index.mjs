@@ -13,7 +13,7 @@
  * and its nearest live chain each minute, eight at a time, and writes the
  * market file. Futures are read on demand and kept briefly. Session rules
  * (holidays, the close, settled expiries) come from the page's own
- * src/lib/marketSession.ts, so the server and the page never disagree.
+ * src/domain/marketSession.ts, so the server and the page never disagree.
  *
  *   PORT=8787  HOST=127.0.0.1  MF_PROVIDER=demo  MF_DATA_DIR=server/data
  *
@@ -53,7 +53,7 @@ function sanitizeFieldMap(raw) {
 }
 import { createProvider, PROVIDERS } from './providers/index.mjs';
 import { parseSafeHeaders } from './providers/http.mjs';
-import { filterLiveExpiries, getLatestTradingSessionDate, isMarketSessionTime, marketParts } from '../src/lib/marketSession.ts';
+import { filterLiveExpiries, getLatestTradingSessionDate, isMarketSessionTime, marketParts } from '../src/domain/marketSession.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKERS = 8;

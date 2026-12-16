@@ -17,13 +17,13 @@ MarketFlow runs privately on the user's own device (`HOST=127.0.0.1` by default)
   - `parseSafeHeaders()` enforces strict JSON object structure, HTTP header name grammar, forbidden hop-by-hop/prototype-pollution keys (`__proto__`, `constructor`, `prototype`, `Host`, `Content-Length`, `Transfer-Encoding`), and CR/LF header-injection rejection.
   - `redactErrorText()` scrubs bearer tokens, query tokens, and configured secrets from error states and logs.
 - **Logo Cache Hardening (`server/logos.mjs`):** Fetches only from `https://api.dharun.dev` without any broker credentials, blocks redirects, validates image magic bytes & payload bounds (`<= 256 KB`), strips/rejects active SVG content (`<script>`, `<foreignObject>`, DTDs, inline `on*` handlers, external URLs), and serves cached SVGs with `Content-Security-Policy: sandbox; default-src 'none'`.
-- **CSV Formula Neutralization (`src/utils/csv.ts`):** All Option Chain, Futures, and Open Interest CSV exports escape leading `=`, `+`, `-`, `@`, `\t`, and `\r` characters per RFC-4180 + formula-injection mitigation.
+- **CSV Formula Neutralization (`src/domain/csv.ts`):** All Option Chain, Futures, and Open Interest CSV exports escape leading `=`, `+`, `-`, `@`, `\t`, and `\r` characters per RFC-4180 + formula-injection mitigation.
 
 ## Threat Model & Known Limitations
 
 - **Same-User OS File Access:** Both `config.enc.json` and `.config.key` reside locally under `server/data/` rather than an interactive OS keychain prompt. This prevents accidental plaintext leakage into Git/cloud-synced configs or browser storage, but does **not** protect secrets if malicious software runs under the same OS user account.
 - **Optional Remote Exposure:** If a user overrides `HOST=0.0.0.0`, always set a strong `MF_BASIC_AUTH` and terminate TLS behind a trusted reverse proxy.
-- **Calendar Horizon:** `NSE_HOLIDAYS` (`src/lib/marketSession.ts`) is mapped through 2027 (with weekends still filtered automatically post-2027) and must be updated annually against exchange circulars.
+- **Calendar Horizon:** `NSE_HOLIDAYS` (`src/domain/marketSession.ts`) is mapped through 2027 (with weekends still filtered automatically post-2027) and must be updated annually against exchange circulars.
 
 ## Reporting a Vulnerability
 
