@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { feedStatus } from '@/pages/market-flow/feed';
 import { loadUnderlyings, refreshUnderlyings, type Underlying } from '@/services/underlyings';
@@ -15,27 +15,25 @@ const HelpPage = lazy(() => import('@/pages/help/HelpPage').then(m => ({ default
 
 export default function App() {
   const [universe, setUniverse] = useState<Underlying[]>([]);
-  const [providerKey, setProviderKey] = useState<string>('');
+  const providerKey = useRef('');
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
-    void loadUnderlyings().then(setUniverse);
-  }, []);
-
-  useEffect(() => {
     let active = true;
-    const syncStatus = () => {
-      void feedStatus(true).then(status => {
+    const syncStatus = (event?: Event) => {
+      void feedStatus(true).then(async status => {
         if (!active || !status) return;
         if (status.configured === false && location.pathname !== '/setup' && location.pathname !== '/help' && location.pathname !== '/settings') {
           navigate('/setup', { replace: true });
           return;
         }
         const nextKey = `${status.configured}:${status.provider?.id ?? ''}:${status.universe ?? 0}`;
-        if (nextKey !== providerKey) {
-          setProviderKey(nextKey);
-          void refreshUnderlyings().then(list => { if (active && list.length) setUniverse(list); });
+        if (event || nextKey !== providerKey.current) {
+          const list = await (event || providerKey.current ? refreshUnderlyings() : loadUnderlyings());
+          if (!active) return;
+          providerKey.current = nextKey;
+          setUniverse(list);
         }
       });
     };

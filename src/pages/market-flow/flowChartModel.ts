@@ -21,10 +21,10 @@ export interface FlowLine {
   v: number[];
 }
 
-/** The span the chart's time axis covers: the whole session for the day; the last hour or 15 minutes read, ending no later than 15:30. */
-export function chartSpan(flow: Pick<MarketFlow, 'date' | 'window' | 'futures'>): [number, number] {
+/** The span the chart's time axis covers: the whole session for the day; the last hour or 15 minutes read, ending at or before the feed's session close. */
+export function chartSpan(flow: Pick<MarketFlow, 'date' | 'window' | 'futures' | 'sessionClose'>): [number, number] {
   const open = Date.parse(`${flow.date}T00:00:00+05:30`) + OPEN_MINUTE * MINUTE;
-  const close = sessionEndOf(flow.date);
+  const close = flow.sessionClose ?? sessionEndOf(flow.date);
   if (flow.window === 'day') return [open, close];
   const end = Math.min(close, flow.futures.latestAt ?? close);
   return [end - SCAN_MINUTES[flow.window] * MINUTE, end];
@@ -50,24 +50,6 @@ export function lineOf(stock: Pick<FlowStock, 'symbol' | 'fut' | 'candles'>, t0:
     v.push((candle.close / fut.priceFrom - 1) * 100);
   }
   return t.length >= 2 ? { symbol: stock.symbol, t, v } : null;
-}
-
-/**
- * A provisional line for a stock whose future has not been read: from nought at
- * the open to the spot's move now, eased (most of a day's move comes early),
- * in 24 steps so it curves like the lines around it. It says only where the
- * stock stands, not how it got there; the board draws it dashed.
- */
-export function provisionalLine(symbol: string, changePct: number, t0: number, t1: number): FlowLine {
-  const steps = 24;
-  const t: number[] = [];
-  const v: number[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const k = i / steps;
-    t.push(t0 + (t1 - t0) * k);
-    v.push(changePct * (1 - Math.pow(1 - k, 2.2)));
-  }
-  return { symbol, t, v };
 }
 
 /** The SVG path of a line, every point drawn. */

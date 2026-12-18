@@ -30,6 +30,7 @@ const DATA_KIND_OPTIONS: readonly { value: DataKind; label: string }[] = [
   { value: 'live', label: 'Live market feed' },
   { value: 'delayed', label: 'Delayed feed' },
   { value: 'recorded', label: 'Recorded replay' },
+  { value: 'simulated', label: 'Simulated test feed' },
 ];
 
 interface FieldMapForm {
@@ -53,6 +54,7 @@ const EMPTY_FIELD_MAP: FieldMapForm = {
 };
 
 function statusLabelFor(state: ConnectionState, dataKind?: DataKind): { text: string; tone: 'ok' | 'warn' | 'err' | 'muted' } {
+  if (state === 'connected' && dataKind === 'simulated') return { text: 'Simulated test data', tone: 'warn' };
   if (state === 'connected' && dataKind === 'delayed') return { text: 'Delayed data', tone: 'warn' };
   switch (state) {
     case 'not_configured': return { text: 'Not connected', tone: 'muted' };
@@ -359,7 +361,7 @@ export function ApiSetupPage() {
     if (!status?.configured || !status.provider) return 'No active data connection';
     if (status.provider.id === 'demo') return 'Demo Mode · simulated market data';
     const kind = status.provider.dataKind ?? 'live';
-    const kindLabel = kind === 'delayed' ? 'delayed' : kind === 'recorded' ? 'recorded' : kind === 'reconstructed' ? 'reconstructed' : 'live';
+    const kindLabel = kind === 'simulated' ? 'simulated' : kind === 'delayed' ? 'delayed' : kind === 'recorded' ? 'recorded' : kind === 'reconstructed' ? 'reconstructed' : 'live';
     const count = status.supportedUniverse != null ? ` · ${status.supportedUniverse} F&O instruments` : '';
     return `Your Own API (${kindLabel})${count}`;
   }, [status]);

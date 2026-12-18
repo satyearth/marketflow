@@ -41,7 +41,7 @@ export function SearchableSymbolSelect({
   const listId = useId();
 
   const selected = useMemo(
-    () => instruments.find(u => u.symbol === value) ?? instruments[0] ?? null,
+    () => instruments.find(u => u.symbol === value) ?? null,
     [instruments, value],
   );
 

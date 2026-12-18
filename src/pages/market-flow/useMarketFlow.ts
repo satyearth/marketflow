@@ -4,7 +4,7 @@ import { useFuturesFeed, useMarketFeed } from './feed';
 import { buildMarketFlow, nearSeries, type FlowSettings, type MarketFlow } from './marketFlowModel';
 
 /** While the futures arrive the board is rebuilt at most this often, so a burst of arrivals is one redraw. */
-export const COMMIT_MS = 750;
+const COMMIT_MS = 750;
 
 /**
  * The board's two reads, both from the page's own server (feed.ts): the market
@@ -71,7 +71,7 @@ export function useMarketFlow(universe: readonly Underlying[], settings: FlowSet
  * through at once, later ones are gathered and the latest is committed at the
  * end of the interval. `flush` commits at once (the last arrival).
  */
-export function useThrottled<T>(value: T, ms: number, flush = false): T {
+function useThrottled<T>(value: T, ms: number, flush = false): T {
   const [held, setHeld] = useState(value);
   const last = useRef(0);
   const latest = useRef(value);

@@ -7,9 +7,9 @@ A free, publicly available, source-available, noncommercial, educational, and lo
 ## Features
 
 - **Overview:** Index summary cards (`NIFTY`, `BANKNIFTY`, `FINNIFTY`, `MIDCPNIFTY`, `NIFTYNXT50`, `SENSEX`, `BANKEX`, and provider-supported indices), market direction breadth, build-up summary, OI/price leaders, and sector performance at a glance.
-- **Market Flow:** Individual-instrument intraday trajectory fan chart anchored at 0% open with timeframe controls (`Day`, `1h`, `15m`), exchange/universe filters (`All Exchanges` / `NSE` / `BSE`, `All` / `Stocks` / `Indices` / `Nifty 50`), sector leadership, hover/pin inspection drawer, accumulation zone, conviction checks, and Flow/Table views.
+- **Market Flow:** Individual-instrument intraday trajectory fan chart with a previous-close baseline and observed minute closes with timeframe controls (`Day`, `1h`, `15m`), exchange/universe filters (`All Exchanges` / `NSE` / `BSE`, `All` / `Stocks` / `Indices` / `Nifty 50`), sector leadership, hover/pin inspection drawer, accumulation zone, conviction checks, and Flow/Table views.
 - **Sectors:** Median equity sector price and OI positioning cleanly separated from benchmark index derivatives, sortable constituent drilldowns, and symmetric zero-centered diverging bars.
-- **Option Chain:** Calls (CE) / Strike / Puts (PE) layout with dynamic F&O instrument search, company/index logos, multi-expiry selector, ATM centering, column visibility controls, OI heatmap, OI/volume PCR, Max Pain, S/R levels, IV & Greeks (provider-supplied or explicit Black-Scholes estimates), 7 analytics charts, and multi-leg Strategy Payoff Calculator.
+- **Option Chain:** Calls (CE) / Strike / Puts (PE) layout with dynamic F&O instrument search, company/index logos, multi-expiry selector, ATM centering, column visibility controls, OI heatmap, OI/volume PCR, Max Pain, S/R levels, IV & Greeks (provider-supplied or explicit Black-Scholes estimates), 6 chain charts and a multi-leg Strategy Payoff Calculator.
 - **Futures Analytics:** Searchable/sortable Near/Next/Far contract scanner, futures basis & annualized carry, DTE, rollover-aware multi-month OI aggregation, and intraday/daily candlestick & rollover charts.
 - **Open Interest Analytics:** Full build-up classification (`Long Build-up`, `Short Build-up`, `Short Covering`, `Long Unwinding`, `Neutral`, `Insufficient data`), 4-quadrant scatter plot, OI gainers/losers, and sector breakdowns.
 - **Local API Configuration:** Guided **API Connection** page (`/setup`) supporting **Demo Mode** (no credentials required) or **Your Own API** (test, save, disconnect, update, or delete local credentials without editing source files).
@@ -60,15 +60,15 @@ MarketFlow presents two primary user-facing choices on **API Connection**:
 1. **Demo Mode:** Generates deterministic simulated Indian F&O prices, futures candles, and Black-Scholes option chains locally with zero credentials.
 2. **Your Own API:** Connects compatible adapters (`upstox` v2/v3 token profile or configurable Custom HTTP / JSON bridge with field mapping).
 
-External broker support depends strictly on implemented adapters and documented exchange data contracts—MarketFlow does not claim universal compatibility across unimplemented brokers, and **independent broker/vendor API fees or data subscriptions may apply**. For personal offline replay on your own machine, MarketFlow also preserves **Recorded Session** (`data/recorded/`) and **NSE EOD Archive** (`data/archive/`) workflows (`npm run fetch:nse`, `npm run record`), which are excluded from public distribution due to exchange/vendor terms. All views always label `simulated`, `recorded`, `reconstructed`, `delayed`, `stale`, `partial`, and `live` data explicitly. See [`docs/PROVIDERS.md`](docs/PROVIDERS.md) for adapter details and [`server/providers/registry.mjs`](server/providers/registry.mjs) for evaluated broker specifications.
+External broker support depends strictly on implemented adapters and documented exchange data contracts—MarketFlow does not claim universal compatibility across unimplemented brokers, and **independent broker/vendor API fees or data subscriptions may apply**. For personal offline replay on your own machine, MarketFlow also preserves **Recorded Session** (`data/recorded/`) and **NSE EOD Archive** (`data/archive/`) workflows (`npm run fetch:nse`, `npm run record`), which are excluded from public distribution due to exchange/vendor terms. Check the source and timestamps before interpreting a reading. Custom HTTP provenance depends on the feed setting. See [`docs/PROVIDERS.md`](docs/PROVIDERS.md) for adapter details and [`server/providers/registry.mjs`](server/providers/registry.mjs) for evaluated broker specifications.
 
 ---
 
 ## Privacy & Security
 
-- **Localhost Only by Default:** The backend binds exclusively to `127.0.0.1`, enforces Host/Origin/CSRF checks on configuration endpoints, and sends no analytics or telemetry.
+- **Localhost by Default:** The launcher binds to `127.0.0.1`, enforces Host/Origin/CSRF checks on configuration endpoints, and sends no analytics or telemetry.
 - **Credential Storage:** Saved API credentials are encrypted locally on disk using AES-256-GCM (`server/data/config.enc.json` + `.config.key` with owner-only `0o600` POSIX permissions), never stored in browser `localStorage`, never logged, and never returned by API endpoints.
-- **External Requests:** Only your explicitly configured market-data provider receives credentials; optional company/index logos fetched from `https://api.dharun.dev` are cached locally without transmitting broker tokens.
+- **External Requests:** MarketFlow sends credentials only to the configured data provider. It can fetch missing logos from `https://api.dharun.dev` and cache them locally without sending broker tokens. Set `MF_LOGO_REMOTE=0` to disable remote logo lookups.
 - **Local Custody Limitation:** Both `config.enc.json` and `.config.key` reside on your own user account on disk to protect against accidental file exposure; malware running under your same OS user account could access local files. See [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ---
@@ -111,7 +111,7 @@ MarketFlow is **publicly available, source-available software** licensed under t
 
 - **MarketFlow** (UI/UX redesign, multi-page F&O analytics, security hardening, installer/launcher, documentation): Copyright &copy; 2026 **Satyarth Ranjan**.
 - **Original Base Code ("Order Flow"):** Copyright &copy; 2026 **Mr. Chartist** (`https://mrchartist.com`).
-- **Third-Party Assets & Exclusions:** Only permitted Wikimedia Commons, Public Domain, `CC0`, `CC BY 4.0`, and `CC BY-SA 4.0` logos (`73` files in `public/brand/underlyings/`), SIL Open Font License 1.1 fonts, and MIT libraries are redistributed; Wikipedia "Fair use" logos, corporate website-scraped icons, and exchange/vendor market-data `.json.gz` files are excluded from public distribution (see [`NOTICE.md`](NOTICE.md)).
+- **Third-Party Assets & Exclusions:** Wikimedia logos with documented Public Domain, `CC0`, `CC BY 4.0`, `CC BY-SA 3.0`, or `CC BY-SA 4.0` status (`73` files in `public/brand/underlyings/`), SIL Open Font License 1.1 fonts, and MIT libraries are redistributed; Wikipedia "Fair use" logos, corporate website-scraped icons, and exchange/vendor market-data `.json.gz` files are excluded from public distribution (see [`NOTICE.md`](NOTICE.md)).
 
 ## Disclaimer
 

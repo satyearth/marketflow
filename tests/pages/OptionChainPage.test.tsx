@@ -65,6 +65,29 @@ afterEach(() => {
 });
 
 describe('OptionChainPage', () => {
+  it('labels a connected test feed as simulated in the sidebar', async () => {
+    mocks.feedStatus.mockResolvedValue({
+      configured: true, connectionState: 'connected', ready: true,
+      provider: { id: 'http', label: 'Test fixture', dataKind: 'simulated' },
+    });
+    render(<MemoryRouter><OptionChainPage universe={universe} /></MemoryRouter>);
+    const connection = await screen.findByTitle('Test fixture · Simulated feed');
+    expect(connection).toHaveAttribute('href', '/setup');
+    expect(connection).toHaveTextContent(/Test fixture\s*Simulated feed/);
+    expect(connection).not.toHaveTextContent(/Live/);
+  });
+
+  it('offers an explicit switch when the saved symbol is missing on the new provider', async () => {
+    localStorage.setItem('orderFlow:optionChainPrefs:v1', JSON.stringify({ symbol: 'SBIN' }));
+    render(<MemoryRouter><OptionChainPage universe={universe} /></MemoryRouter>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('SBIN options are not available');
+    expect(screen.getByRole('combobox', { name: 'Select underlying symbol' })).toHaveTextContent('SBIN');
+    expect(mocks.fetchOptionChain).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to NIFTY' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(mocks.fetchOptionChain).toHaveBeenCalledWith('NIFTY', undefined, expect.objectContaining({ exch: 'NSE' }));
+  });
+
   it('renders complete-chain summary, strike table, columns toggle, strike detail, and charts', async () => {
     render(<MemoryRouter><OptionChainPage universe={universe} /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText(/OI Put-Call Ratio/)).toBeInTheDocument());

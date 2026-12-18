@@ -53,6 +53,7 @@ export function FuturesPage({ universe }: FuturesPageProps) {
   const [group, setGroup] = useState<InstrumentGroup>(prefs.defaultGroup);
   const [sectorFilter, setSectorFilter] = useState<string>('all');
   const [monthPick, setMonthPick] = useState<ContractPick>('0');
+  const [selectedMonth, setSelectedMonth] = useState(0);
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('price_chg');
   const [showFilters, setShowFilters] = useState(false);
@@ -91,6 +92,7 @@ export function FuturesPage({ universe }: FuturesPageProps) {
     if (!market || !scopedUniverse.length) return undefined;
     let cancelled = false;
     setLoadingFutures(true);
+    const controller = new AbortController();
     const rawSyms = scopedUniverse.map(u => u.symbol);
     const syms = selectedSymbol && rawSyms.includes(selectedSymbol)
       ? [selectedSymbol, ...rawSyms.filter(s => s !== selectedSymbol)]
@@ -100,19 +102,27 @@ export function FuturesPage({ universe }: FuturesPageProps) {
     let cursor = 0;
     const worker = async () => {
       while (cursor < batches.length && !cancelled) {
+        const batch = batches[cursor++];
         try {
-          const { results } = await fetchFuturesBatchRaw(batches[cursor++], session);
+          const { results } = await fetchFuturesBatchRaw(batch, session, controller.signal);
           if (cancelled) return;
           setMonthsMap(prev => {
             const next = new Map(prev);
             for (const [s, m] of results) next.set(s, m);
             return next;
           });
-        } catch { /* ignore individual batch error */ }
+        } catch {
+          if (cancelled) return;
+          setMonthsMap(prev => {
+            const next = new Map(prev);
+            for (const symbol of batch) next.set(symbol, null);
+            return next;
+          });
+        }
       }
     };
     void Promise.all([worker(), worker()]).finally(() => { if (!cancelled) setLoadingFutures(false); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [market, scopedUniverse, session, futuresTick]);
 
   const handleRefresh = () => {
@@ -140,6 +150,7 @@ export function FuturesPage({ universe }: FuturesPageProps) {
     return out;
   }, [scopedUniverse, monthsMap]);
 
+  const failedCount = scopedUniverse.filter(u => monthsMap.get(u.symbol) === null).length;
   const visibleRows = useMemo(() => {
     const q = search.trim().toUpperCase();
     const rows: FuturesContractRow[] = [];
@@ -162,8 +173,11 @@ export function FuturesPage({ universe }: FuturesPageProps) {
   }, [summaries, monthPick, sectorFilter, search, sortKey]);
 
   const selectedSummary = useMemo(
-    () => summaries.find(s => s.symbol === selectedSymbol) ?? summaries[0] ?? null,
-    [summaries, selectedSymbol],
+    () => {
+      const visible = visibleRows.find(r => r.symbol === selectedSymbol) ?? visibleRows[0];
+      return summaries.find(s => s.symbol === visible?.symbol) ?? null;
+    },
+    [summaries, selectedSymbol, visibleRows],
   );
 
   const exportCsv = () => {
@@ -296,6 +310,7 @@ export function FuturesPage({ universe }: FuturesPageProps) {
               <span>Unsupported: <b>{availability.unsupported}</b></span>
             </>
           )}
+          {failedCount > 0 && <span role="status">Futures unavailable for {failedCount} instruments. Refresh to retry.</span>}
           {unavailableFutures.length > 0 && (
             <>
               <span className="an-status-row__sep" aria-hidden="true">·</span>
@@ -313,7 +328,7 @@ export function FuturesPage({ universe }: FuturesPageProps) {
           const exch = universe.find(u => u.symbol === selectedSummary.symbol)?.exch;
           return (
             <section className="an-charts-grid is-two-col" aria-label={`${selectedSummary.symbol} futures analysis`}>
-              <FuturesCandlesCard summary={selectedSummary} exch={exch} marketAt={market?.at ?? null} />
+              <FuturesCandlesCard month={monthPick === 'all' ? selectedMonth : Number(monthPick)} summary={selectedSummary} exch={exch} marketAt={market?.at ?? null} />
               <FuturesRolloverCard summary={selectedSummary} exch={exch} oiUnit={prefs.oiUnit} />
             </section>
           );
@@ -343,7 +358,9 @@ export function FuturesPage({ universe }: FuturesPageProps) {
             </thead>
             <tbody>
               {visibleRows.map(r => (
-                <tr key={`${r.symbol}-${r.expiry}`} onClick={() => setSelectedSymbol(r.symbol)} style={{ cursor: 'pointer' }}>
+                <tr key={`${r.symbol}-${r.expiry}`} tabIndex={0}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
+                  onClick={() => { setSelectedSymbol(r.symbol); setSelectedMonth(r.monthIndex); }} style={{ cursor: 'pointer' }}>
                   <td className="is-left"><b>{r.symbol}</b></td>
                   <td className="is-left">{r.monthLabel}</td>
                   <td>{r.expiry}</td>
@@ -376,8 +393,8 @@ export function FuturesPage({ universe }: FuturesPageProps) {
   );
 }
 
-function FuturesCandlesCard({ summary, exch, marketAt }: { summary: FuturesRolloverSummary; exch?: string; marketAt: number | null }) {
-  const near = summary.contracts[0];
+function FuturesCandlesCard({ summary, exch, marketAt, month }: { month: number; summary: FuturesRolloverSummary; exch?: string; marketAt: number | null }) {
+  const near = summary.contracts[month] ?? summary.contracts[0];
   const candles = useMemo(() => (near?.candles.length ? candlesFromCloses(near.candles, near.candles.length > 120 ? 5 : 2) : []), [near]);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const W = 540;
@@ -385,7 +402,7 @@ function FuturesCandlesCard({ summary, exch, marketAt }: { summary: FuturesRollo
   const P = { t: 16, r: 76, b: 26, l: 12 };
   if (!near || candles.length < 2) {
     return (
-      <ChartCard title={`${summary.symbol} Near-Month Futures`}>
+      <ChartCard title={`${summary.symbol} ${near?.monthLabel ?? ''}-Month Futures`}>
         <p className="an-note">Insufficient intraday candles to render chart.</p>
       </ChartCard>
     );
@@ -407,16 +424,16 @@ function FuturesCandlesCard({ summary, exch, marketAt }: { summary: FuturesRollo
 
   return (
     <ChartCard
-      ariaLabel={`${summary.symbol} near-month futures candlestick chart`}
+      ariaLabel={`${summary.symbol} ${near.monthLabel.toLowerCase()}-month futures candlestick chart`}
       title={
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <SymbolMark symbol={summary.symbol} kind={near.kind} exch={exch} variant="card" showTitle={false} />
-          <span>{summary.symbol} Near Future ({near.expiry})</span>
+          <span>{summary.symbol} {near.monthLabel} Future ({near.expiry})</span>
         </span>
       }
       description={
         <>
-          Spot {fmtQuote(near.spot, near.kind)}{marketAt ? ` (as of ${clockOf(marketAt)} IST)` : ''} · {near.basisKind === 'premium' ? 'Premium' : near.basisKind === 'discount' ? 'Discount' : 'Par'} {fmtSignedDiff(near.basis, near.kind)} ({fmtSignedPct(near.basisPct, 2)}) · Candles through {clockOf(candles[candles.length - 1].at + MINUTE)} IST
+          Spot {fmtQuote(near.spot, near.kind)}{marketAt ? ` (as of ${clockOf(marketAt)} IST)` : ''} · {near.basisKind === 'premium' ? 'Premium' : near.basisKind === 'discount' ? 'Discount' : 'Par'} {fmtSignedDiff(near.basis, near.kind)} ({fmtSignedPct(near.basisPct, 2)}) · Bars grouped from minute closes through {clockOf(candles[candles.length - 1].at + MINUTE)} IST
         </>
       }
       headerRight={hovered ? (

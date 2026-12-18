@@ -10,7 +10,7 @@ import type { FlowSettings, MarketFlow } from '@/pages/market-flow/marketFlowMod
 import { useBox } from './useBox';
 
 /** diagram: the wide desktop's continuous flow (≥1280px); desktop: the compact board (1100–1279px). */
-export type FlowLayout = 'diagram' | 'desktop' | 'tablet' | 'phone';
+type FlowLayout = 'diagram' | 'desktop' | 'tablet' | 'phone';
 type Panel = 'chart' | 'bullish' | 'bearish';
 
 interface FlowBoardProps {
@@ -22,7 +22,7 @@ interface FlowBoardProps {
 }
 
 /** The head row above the chart on a desktop; the chart's zero rule is placed from it, level with the divider. */
-export const HEAD_H = 40;
+const HEAD_H = 40;
 const CHART_H: Record<'tablet' | 'phone', number> = { tablet: 440, phone: 340 };
 const CHART_TITLE: Record<MarketFlow['window'], string> = { day: 'Through the day', '1h': 'The last hour', '15m': 'The last 15 minutes' };
 

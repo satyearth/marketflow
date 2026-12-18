@@ -44,7 +44,7 @@ export function normaliseMonthCandles(raw: readonly FuturesCandle[]): FuturesCan
   if (!raw.length) return [];
   const byAt = new Map<number, FuturesCandle>();
   for (const c of raw) {
-    if (!Number.isFinite(c.at) || !(c.close > 0) || !Number.isFinite(c.oi) || c.oi < 0) continue;
+    if (!Number.isFinite(c.at) || !Number.isFinite(c.close) || !(c.close > 0) || !Number.isFinite(c.oi) || c.oi < 0) continue;
     byAt.set(c.at, c);
   }
   return [...byAt.values()].sort((a, b) => a.at - b.at);
@@ -57,16 +57,19 @@ export function combineMonths(symbol: string, months: readonly FuturesMonth[]): 
   if (!near) return null;
   const nearCandles = normaliseMonthCandles(near.candles);
   const others = ordered.slice(1).map(month => ({ ...month, candles: normaliseMonthCandles(month.candles), cursor: -1 }));
-  const candles = nearCandles.map(candle => {
+  const candles = nearCandles.flatMap(candle => {
     let oi = candle.oi;
     for (const month of others) {
       while (month.cursor + 1 < month.candles.length && month.candles[month.cursor + 1].at <= candle.at) month.cursor++;
-      oi += month.cursor >= 0 ? month.candles[month.cursor].oi : month.prevOi ?? 0;
+      const value = month.cursor >= 0 ? month.candles[month.cursor].oi : month.prevOi;
+      if (value == null || !Number.isFinite(value) || value < 0) return [];
+      oi += value;
     }
-    return { at: candle.at, close: candle.close, oi };
+    return [{ at: candle.at, close: candle.close, oi }];
   });
-  // A month listed today has no previous session: it held nothing then.
-  const prevOi = near.prevOi == null ? null : ordered.reduce((sum, month) => sum + (month.prevOi ?? 0), 0);
+  // Only explicit zeroes can contribute zero to the baseline.
+  const prevOi = ordered.every(m => m.prevOi != null && Number.isFinite(m.prevOi) && m.prevOi >= 0)
+    ? ordered.reduce((sum, month) => sum + month.prevOi!, 0) : null;
   const prevClose = near.prevClose != null && near.prevClose > 0 ? near.prevClose : null;
   return { symbol, contractDate: near.date, months: ordered.map(month => month.date), prevClose, prevOi, candles };
 }

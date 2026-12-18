@@ -6,12 +6,12 @@
  */
 export type BuildUp = 'LONG_BUILD' | 'SHORT_BUILD' | 'SHORT_COVER' | 'LONG_UNWIND' | 'NEUTRAL';
 
-export type BuildUpWindow = '1m' | '5m' | '15m' | '1h' | '1d';
+type BuildUpWindow = '1m' | '5m' | '15m' | '1h' | '1d';
 
 type Timeframe = BuildUpWindow | 'live';
 
 /** The smallest OI change (%) and price change (%, or ₹ when no percent is given) that counts as a move. */
-export const BUILD_UP_NOISE_FLOOR: Record<Timeframe, { oiPct: number; pricePct: number }> = {
+const BUILD_UP_NOISE_FLOOR: Record<Timeframe, { oiPct: number; pricePct: number }> = {
   '1m': { oiPct: 0.5, pricePct: 1.0 },
   '5m': { oiPct: 1.0, pricePct: 0.5 },
   '15m': { oiPct: 1.0, pricePct: 0.5 },

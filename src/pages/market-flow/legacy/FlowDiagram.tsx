@@ -2,7 +2,7 @@ import { memo, useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { fmtPrice } from '@/domain/formatters';
 import { candlesFromCloses, compressedScale, compressedTicks, drawnValues, gateRows, sCurve, sCurveOn } from '@/pages/market-flow/diagramModel';
-import { chartReach, chartSpan, endLabel, lineOf, MINUTE, namedLines, pathOf, provisionalLine, timeTicks, type FlowLine } from '@/pages/market-flow/flowChartModel';
+import { chartReach, chartSpan, endLabel, lineOf, MINUTE, namedLines, pathOf, timeTicks, type FlowLine } from '@/pages/market-flow/flowChartModel';
 import { useFlowFocus, type FocusState } from './flowFocus';
 import { BuildMark, buildUpText, ChangeText, DotMeter, heatStyle, pctText, TickFlash, signedText, Spark, toneOf, windowCandles, shortSector } from '@/pages/market-flow/FlowParts';
 import { SymbolMark } from '@/components/ui/SymbolMark';
@@ -59,7 +59,7 @@ const tone = (stock: FlowStock | undefined) => (stock?.side === 'bullish' ? 'up'
 interface Box { x: number; y: number; w: number; h: number }
 
 /** The board's columns and rows, from its size. */
-export function diagramLayout(W: number, H: number) {
+function diagramLayout(W: number, H: number) {
   const wide = W >= 1680;
   const cardsW = wide ? Math.min(440, Math.round(W * 0.22)) : Math.round(Math.max(270, Math.min(320, W * 0.21)));
   const tallW = wide ? 156 : W < 1500 ? 114 : 124;
@@ -157,7 +157,7 @@ function DiagramBody({ flow, settings, status, W, H }: FlowDiagramProps & { W: n
 
   // ── Lines, scale, gate ──
   const lines = useMemo(() => {
-    const out: Array<FlowLine & { raw: number[]; provisional?: boolean }> = [];
+    const out: Array<FlowLine & { raw: number[] }> = [];
     for (const stock of flow.stocks) {
       if (stock.changePct == null) continue;
       // Every drawn line ends somewhere: on its card, or (flat names and NIFTY without a card) in the bar
@@ -166,18 +166,11 @@ function DiagramBody({ flow, settings, status, W, H }: FlowDiagramProps & { W: n
       const line = lineOf(stock, t0, t1);
       // Drawn with bad prints removed and lightly smoothed; the crosshair and the figures keep the raw change.
       if (line) out.push({ ...line, v: drawnValues(line.v), raw: line.v });
-      // No future read yet: a provisional path from the open to the spot's move, so every tile has its
-      // path from the start. Drawn dashed, kept off the crosshair, replaced when the future lands.
-      else if (stock.side) {
-        const guess = provisionalLine(stock.symbol, stock.changePct, t0, t1);
-        out.push({ ...guess, raw: guess.v, provisional: true });
-      }
     }
     return out;
   }, [flow.stocks, carded, t0, t1]);
   const drawn = useMemo(() => new Set(lines.map(line => line.symbol)), [lines]);
-  // Only a line read from its future can be named in bold or stand as the index: never a provisional one.
-  const read = useMemo(() => new Set(lines.filter(line => !line.provisional).map(line => line.symbol)), [lines]);
+  const read = drawn;
   const index = read.has('NIFTY') ? bySymbol.get('NIFTY') ?? null : null;
   const named = useMemo(() => namedLines(flow, settings.named ?? 5, read, index?.symbol ?? null), [flow, settings.named, read, index]);
   const keep = useMemo(() => new Set([...named.up, ...named.down].map(stock => stock.symbol)), [named]);
@@ -235,13 +228,12 @@ function DiagramBody({ flow, settings, status, W, H }: FlowDiagramProps & { W: n
   }, [lines, gate, xOf, yOf, xT1, gateL, gateR, sides]);
 
   const fan = useMemo(() => {
-    const out = { up: '', down: '', flat: '', pendingUp: '', pendingDown: '' };
+    const out = { up: '', down: '', flat: '' };
     for (const item of lines) {
       if (keep.has(item.symbol) || item.symbol === index?.symbol) continue;
       const t = tone(bySymbol.get(item.symbol));
       const d = paths.line.get(item.symbol) ?? '';
-      if (item.provisional && t !== 'flat') out[t === 'up' ? 'pendingUp' : 'pendingDown'] += d;
-      else out[t] += d;
+      out[t] += d;
     }
     return out;
   }, [lines, keep, index, bySymbol, paths]);
@@ -264,7 +256,7 @@ function DiagramBody({ flow, settings, status, W, H }: FlowDiagramProps & { W: n
   // ── Per-minute table for the crosshair's nearest line ──
   const table = useMemo(() => {
     const minutes = Math.max(1, Math.round((t1 - t0) / MINUTE));
-    return lines.filter(item => !item.provisional).map(item => {
+    return lines.map(item => {
       const values = new Float32Array(minutes + 1).fill(Number.NaN);
       const raw = new Float32Array(minutes + 1).fill(Number.NaN);
       let j = 0;
@@ -391,8 +383,6 @@ function DiagramBody({ flow, settings, status, W, H }: FlowDiagramProps & { W: n
           <path className="mf-dg__faint is-flat" d={fan.flat} />
           <path className="mf-dg__faint is-down" d={fan.down} />
           <path className="mf-dg__faint is-up" d={fan.up} />
-          <path className="mf-dg__pending is-up" d={fan.pendingUp} />
-          <path className="mf-dg__pending is-down" d={fan.pendingDown} />
           {[...named.down, ...named.up].map((stock, i) => (
             <path key={stock.symbol} id={`${pathId}-${i}`} className={`mf-dg__bold is-${tone(stock)}`} d={paths.line.get(stock.symbol)}
               pathLength={1} style={{ '--i': i } as React.CSSProperties} />
@@ -795,7 +785,7 @@ function RangeBar({ stock }: { stock: FlowStock }) {
 }
 
 /** 5-minute candles from the minute closes, with the base (previous close or window start), the zone and S1/R1. */
-export function CandleChart({ stock, width, height, levels = true }: { stock: FlowStock; width: number; height: number; levels?: boolean }) {
+function CandleChart({ stock, width, height, levels = true }: { stock: FlowStock; width: number; height: number; levels?: boolean }) {
   const minute = windowCandles(stock);
   if (minute.length < 3) return <span className="mf-candles is-empty">{stock.futures === 'pending' ? 'Loading future…' : stock.futures === 'failed' ? 'Could not load future' : 'No line yet'}</span>;
   const span = minute.length > 120 ? 5 : minute.length > 30 ? 2 : 1;

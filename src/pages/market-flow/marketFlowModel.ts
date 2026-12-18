@@ -25,8 +25,8 @@ export type FlowWindow = 'day' | '1h' | '15m';
 export type FlowSide = 'bullish' | 'bearish' | 'rangebound';
 export type FlowScope = 'all' | 'stocks' | 'indices';
 /** The four ways open interest can move with price; a future with no change on either side is in no bucket. */
-export type FlowBucket = Exclude<FuturesBuildUp, 'NEUTRAL'>;
-export type SectorLean = FlowSide | 'mixed';
+type FlowBucket = Exclude<FuturesBuildUp, 'NEUTRAL'>;
+type SectorLean = FlowSide | 'mixed';
 
 export interface FlowSettings {
   window: FlowWindow;
@@ -40,21 +40,19 @@ export interface FlowSettings {
 }
 
 /** The move a window must show before an underlying is called bullish or bearish rather than rangebound. */
-export const FLOOR_DEFAULT: Record<FlowWindow, number> = { day: 0.5, '1h': 0.3, '15m': 0.15 };
-export const NAMED_COUNTS = [3, 5, 8] as const;
+const FLOOR_DEFAULT: Record<FlowWindow, number> = { day: 0.5, '1h': 0.3, '15m': 0.15 };
 export const DEFAULT_FLOW_SETTINGS: FlowSettings = { window: 'day', scope: 'all', floorPct: null, named: null, lines: 'all' };
 /** How many underlyings each side shows as a large card. */
-export const FEATURED_PER_SIDE = 3;
+const FEATURED_PER_SIDE = 3;
 /**
  * The share of futures that must be settled (read, not listed or failed)
  * before the large cards are chosen: until then a spot change stands in for
  * most of the board and the choice would change under the reader.
  */
-export const FEATURED_HOLD_SHARE = 0.9;
-/** The session the chart and the readings span ends at 15:30 IST: later candles are the closing session's. */
-export const SESSION_END_MINUTE = 15 * 60 + 30;
-export const WINDOW_LABEL: Record<FlowWindow, string> = { day: 'Day', '1h': '1 hour', '15m': '15 minutes' };
-export const WINDOW_SCOPE: Record<FlowWindow, string> = { day: 'since the previous close', '1h': 'over the last hour', '15m': 'over the last 15 minutes' };
+const FEATURED_HOLD_SHARE = 0.9;
+/** Legacy files and demo paths end at 15:30 IST. Live files specify the exchange close. */
+const SESSION_END_MINUTE = 15 * 60 + 30;
+const WINDOW_SCOPE: Record<FlowWindow, string> = { day: 'since the previous close', '1h': 'over the last hour', '15m': 'over the last 15 minutes' };
 /** Minutes each window spans across the plane; the day is the whole session. */
 export const SCAN_MINUTES: Record<FlowWindow, number> = { day: 375, '1h': 60, '15m': 15 };
 
@@ -62,7 +60,7 @@ export const SCAN_MINUTES: Record<FlowWindow, number> = { day: 375, '1h': 60, '1
 export const ZONE_SPAN_MINUTES = 15;
 const MINUTE = 60_000;
 
-export const floorFor = (settings: Pick<FlowSettings, 'window' | 'floorPct'>): number => settings.floorPct ?? FLOOR_DEFAULT[settings.window];
+const floorFor = (settings: Pick<FlowSettings, 'window' | 'floorPct'>): number => settings.floorPct ?? FLOOR_DEFAULT[settings.window];
 
 export interface FlowLevel {
   strike: number;
@@ -82,7 +80,7 @@ export interface FlowZone {
   oiAdded: number;
 }
 
-export type FlowCheckId = 'fresh' | 'spot' | 'day' | 'hour' | 'quarter' | 'options' | 'sector';
+type FlowCheckId = 'fresh' | 'spot' | 'day' | 'hour' | 'quarter' | 'options' | 'sector';
 
 /** One reason the reading holds or does not: pass, fail, or null when the figure it needs is not there (not counted). */
 export interface FlowCheck {
@@ -97,13 +95,13 @@ export interface FlowCandle { at: number; close: number; oi: number }
 export interface FlowProfileRow { strike: number; put: number; call: number }
 
 /** How many strikes either side of spot the profile keeps. */
-export const PROFILE_STRIKES = 8;
+const PROFILE_STRIKES = 8;
 
 /** Option open interest by strike, the PROFILE_STRIKES strikes either side of spot, low to high. */
 export function oiProfile(series: Pick<ContractSeries, 'quotes' | 'spot'>, perSide = PROFILE_STRIKES): FlowProfileRow[] {
   const byStrike = new Map<number, FlowProfileRow>();
   for (const quote of series.quotes) {
-    if (!(quote.oi > 0)) continue;
+    if (quote.oi == null || !(quote.oi > 0)) continue;
     const row = byStrike.get(quote.strike) ?? { strike: quote.strike, put: 0, call: 0 };
     if (quote.side === 'PE') row.put += quote.oi; else row.call += quote.oi;
     byStrike.set(quote.strike, row);
@@ -179,6 +177,7 @@ export interface FlowSector {
 }
 
 export interface MarketFlow {
+  sessionClose?: number;
   asOf: number;
   date: string;
   window: FlowWindow;
@@ -214,12 +213,8 @@ export interface FlowBuildOptions {
   now?: number;
 }
 
-export const BUCKET_SIDE: Record<FlowBucket, Exclude<FlowSide, 'rangebound'>> = {
+const BUCKET_SIDE: Record<FlowBucket, Exclude<FlowSide, 'rangebound'>> = {
   LONG_BUILD: 'bullish', SHORT_COVER: 'bullish', SHORT_BUILD: 'bearish', LONG_UNWIND: 'bearish',
-};
-/** Each side's buckets, positions opened first. */
-export const SIDE_BUCKETS: Record<Exclude<FlowSide, 'rangebound'>, FlowBucket[]> = {
-  bullish: ['LONG_BUILD', 'SHORT_COVER'], bearish: ['SHORT_BUILD', 'LONG_UNWIND'],
 };
 
 const INDEX_SECTOR = 'index';
@@ -252,9 +247,8 @@ export function nearSeries(market: ContractMarket, symbol: string, now: number =
 /** Epoch ms of a minute of the day on an IST date. */
 export const sessionEndOf = (date: string, minuteOfDay: number = SESSION_END_MINUTE) => Date.parse(`${date}T00:00:00+05:30`) + minuteOfDay * MINUTE;
 
-/** A future's candles up to 15:30 IST on its session date: what the readings and the chart both span. */
-export function trimToSession(series: FuturesSeries, date: string): FuturesSeries {
-  const end = sessionEndOf(date);
+/** A future's candles up to the feed's close on its session date: what the readings and the chart both span. */
+export function trimToSession(series: FuturesSeries, date: string, end = sessionEndOf(date)): FuturesSeries {
   const last = series.candles.at(-1);
   if (!last || last.at + MINUTE <= end) return series;
   return { ...series, candles: series.candles.filter(candle => candle.at + MINUTE <= end) };
@@ -263,11 +257,11 @@ export function trimToSession(series: FuturesSeries, date: string): FuturesSerie
 /** The heaviest open interest on one side of spot, and the second heaviest, as levels. */
 export function heaviestLevels(series: ContractSeries, side: 'CE' | 'PE', spot: number): [FlowLevel | null, FlowLevel | null] {
   const candidates = series.quotes
-    .filter(quote => quote.side === side && quote.oi > 0 && (side === 'CE' ? quote.strike >= spot : quote.strike <= spot))
-    .sort((a, b) => b.oi - a.oi || Math.abs(a.strike - spot) - Math.abs(b.strike - spot));
+    .filter(quote => quote.side === side && quote.oi != null && quote.oi > 0 && (side === 'CE' ? quote.strike >= spot : quote.strike <= spot))
+    .sort((a, b) => b.oi! - a.oi! || Math.abs(a.strike - spot) - Math.abs(b.strike - spot));
   const level = (index: number): FlowLevel | null => {
     const quote = candidates[index];
-    if (!quote) return null;
+    if (quote?.oi == null) return null;
     return { strike: quote.strike, oi: quote.oi, oiChange: quote.prevOi == null ? null : quote.oi - quote.prevOi, distancePct: ((quote.strike - spot) / spot) * 100 };
   };
   return [level(0), level(1)];
@@ -314,7 +308,7 @@ function agrees(reading: FuturesReading | null, side: Exclude<FlowSide, 'rangebo
 const windowNote = (reading: FuturesReading | null, what: string, side: Exclude<FlowSide, 'rangebound'>) =>
   reading == null ? `${what} is not measured yet` : `${what}: ${signedPct(reading.priceChangePct)}, ${agrees(reading, side) ? 'the same way' : 'the other way'}`;
 
-export const signedPct = (value: number | null | undefined, digits = 2): string => {
+const signedPct = (value: number | null | undefined, digits = 2): string => {
   if (value == null || !Number.isFinite(value)) return '—';
   const abs = Math.abs(value);
   return `${value > 0 ? '+' : value < 0 ? '−' : ''}${abs.toFixed(abs >= 100 ? 0 : digits)}%`;
@@ -419,7 +413,7 @@ export function buildMarketFlow(
     const series = nearSeries(market, item.symbol, now);
     if (!series) continue;
     const raw = futures.get(item.symbol);
-    const held = raw ? trimToSession(raw, market.date) : raw;
+    const held = raw ? trimToSession(raw, market.date, market.sessionClose) : raw;
     const futuresState: FlowStock['futures'] = held === undefined ? 'pending' : held ? 'read' : failedSet?.has(item.symbol) ? 'failed' : 'unavailable';
     const read = (w: 'day' | '1h' | '15m') => (held ? readFuturesWindow(held, w) : null);
     const fut = read(window);
@@ -432,7 +426,10 @@ export function buildMarketFlow(
     const side = sideOf(changePct, floor);
 
     let putOi = 0; let callOi = 0; let putOiAdded: number | null = null; let callOiAdded: number | null = null;
-    for (const quote of series.quotes) {
+    const quotes = [...series.quotes, ...(series.idle ?? [])];
+    const missingOi = quotes.some(q => q.oi == null);
+    for (const quote of quotes) {
+      if (quote.oi == null) continue;
       if (quote.side === 'PE') { putOi += quote.oi; if (quote.prevOi != null) putOiAdded = (putOiAdded ?? 0) + quote.oi - quote.prevOi; }
       else { callOi += quote.oi; if (quote.prevOi != null) callOiAdded = (callOiAdded ?? 0) + quote.oi - quote.prevOi; }
     }
@@ -447,7 +444,7 @@ export function buildMarketFlow(
       lot: series.lot, expiry: series.expiry, spot: series.spot, prevClose: series.spotPrevClose, spotChangePct,
       fut, futDay, futHour, futQuarter, futures: futuresState,
       changePct, source, oiChangePct: fut?.oiChangePct ?? null, buildUp: fut?.buildUp ?? null, side,
-      options: { putOi, callOi, putOiAdded, callOiAdded, pcr: callOi > 0 ? putOi / callOi : null },
+      options: { putOi, callOi, putOiAdded, callOiAdded, pcr: !missingOi && quotes.some(q => q.side === 'PE') && callOi > 0 ? putOi / callOi : null },
       support, support2, resistance, resistance2,
       zone: futuresState === 'read' ? zoneRead.zone : null,
       profile: oiProfile(series),
@@ -536,7 +533,7 @@ export function buildMarketFlow(
     ? { bullish: featuredOf(bullish, 'LONG_BUILD'), bearish: featuredOf(bearish, 'SHORT_BUILD') }
     : { bullish: [], bearish: [] };
   return {
-    asOf: market.at, date: market.date, window, floorPct: floor, stocks, sectors, bullish, bearish, rangebound, unread, buckets, oiBreadth,
+    asOf: market.at, sessionClose: market.sessionClose, date: market.date, window, floorPct: floor, stocks, sectors, bullish, bearish, rangebound, unread, buckets, oiBreadth,
     featured,
     futures: { read, unavailable, failed, pending, total, latestAt },
     provisional: pending > 0,

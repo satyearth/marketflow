@@ -1,3 +1,4 @@
+import { marketSessionBounds } from '@/domain/marketSession';
 import { csvCell } from '@/domain/csv';
 import type { ContractQuote, ContractSeries } from '@/domain/contractScanModel';
 
@@ -17,8 +18,8 @@ import type { ContractQuote, ContractSeries } from '@/domain/contractScanModel';
 export const RISK_FREE_RATE = 0.065;
 const MIN_TIME_YEARS = 1 / (365 * 24 * 60); // 1 minute floor before expiry settlement
 
-export type Moneyness = 'ITM' | 'ATM' | 'OTM';
-export type GreeksSource = 'vendor' | 'model' | 'unavailable';
+type Moneyness = 'ITM' | 'ATM' | 'OTM';
+type GreeksSource = 'vendor' | 'model' | 'unavailable';
 
 export interface GreeksResult {
   delta: number;
@@ -29,13 +30,13 @@ export interface GreeksResult {
 }
 
 /** Standard normal CDF (Abramowitz & Stegun 7.1.26) and PDF. */
-export function normCdf(x: number): number {
+function normCdf(x: number): number {
   const t = 1 / (1 + 0.3275911 * (Math.abs(x) / Math.SQRT2));
   const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
   return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
 }
 
-export function normPdf(x: number): number {
+function normPdf(x: number): number {
   return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
 }
 
@@ -71,6 +72,7 @@ export function blackScholesGreeks(
   const vega = (spot * pdf * sqrtT) / 100;
   const rho = (isCall ? disc * t * normCdf(d2) : -disc * t * normCdf(-d2)) / 100;
 
+  if (![price, delta, gamma, theta, vega, rho].every(Number.isFinite)) return null;
   return { price: Math.max(0, price), greeks: { delta, gamma, theta, vega, rho } };
 }
 
@@ -104,32 +106,34 @@ export function solveImpliedVolatility(
     const next = vegaRaw > 1e-6 ? sigma - diff / vegaRaw : (lo + hi) / 2;
     sigma = next > lo && next < hi ? next : (lo + hi) / 2;
   }
-  return Math.round(sigma * 10000) / 100;
+  return null; // Out of bounds or did not converge.
 }
 
 export function timeToExpiryYears(expiry: string, atMs: number): number {
-  const expiryMs = Date.parse(`${expiry}T15:30:00+05:30`);
-  if (!Number.isFinite(expiryMs) || !Number.isFinite(atMs)) return 0;
+  const day = Date.parse(`${expiry}T00:00:00Z`);
+  if (!Number.isFinite(day) || !Number.isFinite(atMs) || new Date(day).toISOString().slice(0, 10) !== expiry) return 0;
+  const expiryMs = marketSessionBounds(day).close;
+  if (atMs >= expiryMs) return 0;
   return Math.max(MIN_TIME_YEARS, (expiryMs - atMs) / (365 * 86_400_000));
 }
 
 export interface EnrichedLeg {
-  ltp: number;
+  ltp: number | null;
   prevClose: number | null;
   change: number | null;
   changePct: number | null;
-  oi: number;
+  oi: number | null;
   prevOi: number | null;
   oiChange: number | null;
   oiChangePct: number | null;
-  volume: number;
+  volume: number | null;
   iv: number | null;
   ivSource: 'vendor' | 'model' | 'unavailable';
-  bid: number;
-  ask: number;
-  bidQty: number;
-  askQty: number;
-  avgPrice: number;
+  bid: number | null;
+  ask: number | null;
+  bidQty: number | null;
+  askQty: number | null;
+  avgPrice: number | null;
   delta: number | null;
   gamma: number | null;
   theta: number | null;
@@ -146,7 +150,7 @@ export interface OptionChainRow {
   put: EnrichedLeg | null;
 }
 
-export interface MaxPainPoint {
+interface MaxPainPoint {
   strike: number;
   totalPayout: number;
   callPayout: number;
@@ -154,12 +158,12 @@ export interface MaxPainPoint {
 }
 
 export interface OptionChainSummary {
-  totalCallOi: number;
-  totalPutOi: number;
+  totalCallOi: number | null;
+  totalPutOi: number | null;
   totalCallOiChange: number | null;
   totalPutOiChange: number | null;
-  totalCallVolume: number;
-  totalPutVolume: number;
+  totalCallVolume: number | null;
+  totalPutVolume: number | null;
   oiPcr: number | null;
   volPcr: number | null;
   highestCallOi: Array<{ strike: number; oi: number; oiChange: number | null }>;
@@ -205,14 +209,14 @@ function enrichLeg(
       ? (q.strike < spot ? 'ITM' : 'OTM')
       : (q.strike > spot ? 'ITM' : 'OTM');
 
-  const change = q.prevClose != null && q.prevClose > 0 ? q.ltp - q.prevClose : null;
+  const change = q.ltp != null && q.prevClose != null && q.prevClose > 0 ? q.ltp - q.prevClose : null;
   const changePct = change != null && q.prevClose != null && q.prevClose > 0 ? (change / q.prevClose) * 100 : null;
-  const oiChange = q.prevOi != null ? q.oi - q.prevOi : null;
+  const oiChange = q.oi != null && q.prevOi != null ? q.oi - q.prevOi : null;
   const oiChangePct = oiChange != null && q.prevOi != null && q.prevOi > 0 ? (oiChange / q.prevOi) * 100 : null;
 
   let iv = q.iv != null && q.iv > 0 ? q.iv : null;
   let ivSource: EnrichedLeg['ivSource'] = iv != null ? 'vendor' : 'unavailable';
-  if (iv == null && q.ltp > 0) {
+  if (iv == null && q.ltp != null && q.ltp > 0) {
     const solved = solveImpliedVolatility(q.ltp, spot, q.strike, years, q.side);
     if (solved != null) {
       iv = solved;
@@ -255,7 +259,7 @@ function enrichLeg(
 /** Compute exact Max Pain over the full available chain. */
 export function computeMaxPain(rows: readonly OptionChainRow[]): OptionChainSummary['maxPain'] {
   const active = rows.filter(r => (r.call?.oi ?? 0) > 0 || (r.put?.oi ?? 0) > 0);
-  if (!active.length) return null;
+  if (!active.length || rows.some(r => r.call?.oi == null || r.put?.oi == null)) return null;
   const curve: MaxPainPoint[] = [];
   let best: MaxPainPoint | null = null;
   for (const candidate of active) {
@@ -263,8 +267,8 @@ export function computeMaxPain(rows: readonly OptionChainRow[]): OptionChainSumm
     let callPayout = 0;
     let putPayout = 0;
     for (const row of active) {
-      if (row.call && row.call.oi > 0 && k > row.strike) callPayout += row.call.oi * (k - row.strike);
-      if (row.put && row.put.oi > 0 && k < row.strike) putPayout += row.put.oi * (row.strike - k);
+      if (row.call?.oi != null && row.call.oi > 0 && k > row.strike) callPayout += row.call.oi * (k - row.strike);
+      if (row.put?.oi != null && row.put.oi > 0 && k < row.strike) putPayout += row.put.oi * (row.strike - k);
     }
     const point: MaxPainPoint = { strike: k, totalPayout: callPayout + putPayout, callPayout, putPayout };
     curve.push(point);
@@ -276,13 +280,13 @@ export function computeMaxPain(rows: readonly OptionChainRow[]): OptionChainSumm
 export function buildOptionChain(series: ContractSeries): OptionChainSnapshot {
   const years = timeToExpiryYears(series.expiry, series.at);
   const allQuotes = [...series.quotes, ...(series.idle ?? [])].filter(
-    q => Number.isFinite(q.strike) && q.strike > 0 && Number.isFinite(q.ltp) && Number.isFinite(q.oi) && q.oi >= 0,
+    q => Number.isFinite(q.strike) && q.strike > 0 && (q.ltp == null || (Number.isFinite(q.ltp) && q.ltp >= 0)) && (q.oi == null || (Number.isFinite(q.oi) && q.oi >= 0)),
   );
   const strikeSet = new Set<number>(series.ladder ?? []);
   for (const q of allQuotes) strikeSet.add(q.strike);
   const strikes = [...strikeSet].filter(k => Number.isFinite(k) && k > 0).sort((a, b) => a - b);
 
-  const atmStrike = series.atm ?? (strikes.length
+  const atmStrike = series.atm != null && strikeSet.has(series.atm) ? series.atm : (strikes.length
     ? strikes.reduce((best, k) => (Math.abs(k - series.spot) < Math.abs(best - series.spot) ? k : best))
     : null);
 
@@ -320,8 +324,8 @@ export function buildOptionChain(series: ContractSeries): OptionChainSnapshot {
 
   for (const r of rows) {
     if (r.call) {
-      totalCallOi += r.call.oi;
-      totalCallVolume += r.call.volume;
+      totalCallOi += r.call.oi ?? 0;
+      totalCallVolume += r.call.volume ?? 0;
       if (r.call.iv != null && r.call.iv > 0) callIvVals.push(r.call.iv);
       if (r.call.oiChange != null) {
         totalCallOiChange = (totalCallOiChange ?? 0) + r.call.oiChange;
@@ -334,8 +338,8 @@ export function buildOptionChain(series: ContractSeries): OptionChainSnapshot {
       }
     }
     if (r.put) {
-      totalPutOi += r.put.oi;
-      totalPutVolume += r.put.volume;
+      totalPutOi += r.put.oi ?? 0;
+      totalPutVolume += r.put.volume ?? 0;
       if (r.put.iv != null && r.put.iv > 0) putIvVals.push(r.put.iv);
       if (r.put.oiChange != null) {
         totalPutOiChange = (totalPutOiChange ?? 0) + r.put.oiChange;
@@ -350,26 +354,26 @@ export function buildOptionChain(series: ContractSeries): OptionChainSnapshot {
   }
 
   const highestCallOi = rows
-    .filter(r => r.call && r.call.oi > 0)
-    .map(r => ({ strike: r.strike, oi: r.call!.oi, oiChange: r.call!.oiChange }))
+    .filter(r => r.call?.oi != null && r.call.oi > 0)
+    .map(r => ({ strike: r.strike, oi: r.call!.oi!, oiChange: r.call!.oiChange }))
     .sort((a, b) => b.oi - a.oi)
     .slice(0, 3);
 
   const highestPutOi = rows
-    .filter(r => r.put && r.put.oi > 0)
-    .map(r => ({ strike: r.strike, oi: r.put!.oi, oiChange: r.put!.oiChange }))
+    .filter(r => r.put?.oi != null && r.put.oi > 0)
+    .map(r => ({ strike: r.strike, oi: r.put!.oi!, oiChange: r.put!.oiChange }))
     .sort((a, b) => b.oi - a.oi)
     .slice(0, 3);
 
   const resistance = rows
-    .filter(r => r.call && r.call.oi > 0 && r.strike >= series.spot)
-    .sort((a, b) => b.call!.oi - a.call!.oi)[0]?.strike ?? null;
+    .filter(r => r.call?.oi != null && r.call.oi > 0 && r.strike >= series.spot)
+    .sort((a, b) => b.call!.oi! - a.call!.oi!)[0]?.strike ?? null;
   const support = rows
-    .filter(r => r.put && r.put.oi > 0 && r.strike <= series.spot)
-    .sort((a, b) => b.put!.oi - a.put!.oi)[0]?.strike ?? null;
+    .filter(r => r.put?.oi != null && r.put.oi > 0 && r.strike <= series.spot)
+    .sort((a, b) => b.put!.oi! - a.put!.oi!)[0]?.strike ?? null;
 
   const atmRow = atmStrike != null ? rows.find(r => r.strike === atmStrike) : null;
-  const atmStraddlePremium = atmRow?.call && atmRow?.put && atmRow.call.ltp > 0 && atmRow.put.ltp > 0
+  const atmStraddlePremium = atmRow?.call?.ltp != null && atmRow?.put?.ltp != null && atmRow.call.ltp > 0 && atmRow.put.ltp > 0
     ? Math.round((atmRow.call.ltp + atmRow.put.ltp) * 100) / 100
     : null;
   const impliedMovePct = atmStraddlePremium != null && series.spot > 0
@@ -380,7 +384,12 @@ export function buildOptionChain(series: ContractSeries): OptionChainSnapshot {
   const meanCallIv = avg(callIvVals);
   const meanPutIv = avg(putIvVals);
   const ivSkew = meanCallIv != null && meanPutIv != null ? meanPutIv - meanCallIv : null;
-  const partial = rows.length < 5 || (totalCallOi === 0 && totalPutOi === 0);
+  const callOiKnown = rows.length > 0 && rows.every(r => r.call?.oi != null);
+  const putOiKnown = rows.length > 0 && rows.every(r => r.put?.oi != null);
+  const callVolKnown = rows.length > 0 && rows.every(r => r.call?.volume != null);
+  const putVolKnown = rows.length > 0 && rows.every(r => r.put?.volume != null);
+  const partial = !callOiKnown || !putOiKnown || !callVolKnown || !putVolKnown
+    || rows.some(r => r.call?.ltp == null || r.put?.ltp == null) || rows.length < 5 || (totalCallOi === 0 && totalPutOi === 0);
 
   return {
     symbol: series.symbol,
@@ -393,14 +402,14 @@ export function buildOptionChain(series: ContractSeries): OptionChainSnapshot {
     atmStrike,
     rows,
     summary: {
-      totalCallOi,
-      totalPutOi,
+      totalCallOi: callOiKnown ? totalCallOi : null,
+      totalPutOi: putOiKnown ? totalPutOi : null,
       totalCallOiChange,
       totalPutOiChange,
-      totalCallVolume,
-      totalPutVolume,
-      oiPcr: totalCallOi > 0 ? totalPutOi / totalCallOi : null,
-      volPcr: totalCallVolume > 0 ? totalPutVolume / totalCallVolume : null,
+      totalCallVolume: callVolKnown ? totalCallVolume : null,
+      totalPutVolume: putVolKnown ? totalPutVolume : null,
+      oiPcr: callOiKnown && putOiKnown && totalCallOi > 0 ? totalPutOi / totalCallOi : null,
+      volPcr: callVolKnown && putVolKnown && totalCallVolume > 0 ? totalPutVolume / totalCallVolume : null,
       highestCallOi,
       highestPutOi,
       highestCallOiAdd,
@@ -440,11 +449,11 @@ export interface PayoffAnalysis {
 }
 
 export function computePayoff(legs: readonly StrategyLeg[], spot: number, lotSize: number): PayoffAnalysis | null {
-  if (!legs.length || !(spot > 0) || !(lotSize > 0)) return null;
+  if (!legs.length || !Number.isFinite(spot) || !Number.isSafeInteger(lotSize) || !(spot > 0) || !(lotSize > 0)) return null;
   const validLegs = legs.every(l =>
     Number.isFinite(l.strike) && l.strike > 0
     && Number.isFinite(l.premium) && l.premium >= 0
-    && Number.isFinite(l.lots) && l.lots >= 1,
+    && Number.isSafeInteger(l.lots) && l.lots >= 1,
   );
   if (!validLegs) return null;
   const strikes = legs.map(l => l.strike);
@@ -463,7 +472,7 @@ export function computePayoff(legs: readonly StrategyLeg[], spot: number, lotSiz
       const perUnit = leg.action === 'BUY' ? intrinsic - leg.premium : leg.premium - intrinsic;
       total += perUnit * qty;
     }
-    return Math.round(total * 100) / 100;
+    return total;
   };
 
   // Sample visible chart grid [lo, hi] + exact leg strikes for sharp vertices
@@ -477,9 +486,9 @@ export function computePayoff(legs: readonly StrategyLeg[], spot: number, lotSiz
   // Every kink of an option expiry payoff occurs only at 0 or a leg strike,
   // and tail behavior beyond maxStrike is governed by net call slope (`slopeUp`).
   const uniqueStrikes = [...new Set(strikes)].sort((a, b) => a - b);
-  const farRight = (uniqueStrikes.at(-1) ?? spot) + Math.max(spot, 1000);
-  const analyticalSpots = [0, ...uniqueStrikes, farRight];
+  const analyticalSpots = [0, ...uniqueStrikes];
   const analyticalPnls = analyticalSpots.map(pnlAt);
+  if (!analyticalPnls.every(Number.isFinite)) return null;
   const slopeUp = legs.reduce((acc, leg) => (leg.side === 'CE' ? acc + (leg.action === 'BUY' ? 1 : -1) * leg.lots * lotSize : acc), 0);
   const maxProfit = slopeUp > 0 ? 'Unlimited' : Math.max(...analyticalPnls);
   const maxLoss = slopeUp < 0 ? 'Unlimited' : Math.min(...analyticalPnls);
@@ -489,18 +498,22 @@ export function computePayoff(legs: readonly StrategyLeg[], spot: number, lotSiz
   for (let i = 0; i < analyticalSpots.length; i++) {
     const sA = analyticalSpots[i];
     const pA = analyticalPnls[i];
-    if (pA === 0) breakEvens.push(Math.round(sA * 100) / 100);
+    if (pA === 0) breakEvens.push(sA);
     if (i + 1 >= analyticalSpots.length) break;
     const sB = analyticalSpots[i + 1];
     const pB = analyticalPnls[i + 1];
     if ((pA < 0 && pB > 0) || (pA > 0 && pB < 0)) {
       const t = Math.abs(pA) / (Math.abs(pA) + Math.abs(pB));
-      breakEvens.push(Math.round((sA + t * (sB - sA)) * 100) / 100);
+      breakEvens.push(sA + t * (sB - sA));
     }
   }
 
+  if (slopeUp !== 0) {
+    const distance = -analyticalPnls.at(-1)! / slopeUp;
+    if (distance > 0) breakEvens.push(uniqueStrikes.at(-1)! + distance);
+  }
   const netPremium = legs.reduce((sum, l) => sum + (l.action === 'SELL' ? 1 : -1) * l.premium * l.lots * lotSize, 0);
-  return { points, maxProfit, maxLoss, breakEvens: [...new Set(breakEvens)].sort((a, b) => a - b), netPremium };
+  return { points, maxProfit, maxLoss, breakEvens: [...new Set(breakEvens.map(v => Number(v.toFixed(4))))].sort((a, b) => a - b), netPremium };
 }
 
 export function optionChainToCsv(rows: readonly OptionChainRow[], symbol: string, expiry: string): string {

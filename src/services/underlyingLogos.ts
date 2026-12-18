@@ -44,7 +44,7 @@ function normalizeExch(exch?: string): string {
   return e === 'NSE' || e === 'BSE' ? e : '';
 }
 
-export function logoFailureKey({ symbol, kind = 'stock', exch = '' }: Pick<LogoLookupOptions, 'symbol' | 'kind' | 'exch'>): string {
+function logoFailureKey({ symbol, kind = 'stock', exch = '' }: Pick<LogoLookupOptions, 'symbol' | 'kind' | 'exch'>): string {
   return `${kind}:${normalizeExch(exch) || 'ANY'}:${normalizeSymbol(symbol)}`;
 }
 
@@ -81,7 +81,7 @@ function persistFailureMap(map: Map<string, number>): void {
   }
 }
 
-export function hasFailedLogo(opts: Pick<LogoLookupOptions, 'symbol' | 'kind' | 'exch'>): boolean {
+function hasFailedLogo(opts: Pick<LogoLookupOptions, 'symbol' | 'kind' | 'exch'>): boolean {
   const map = loadFailureMap();
   const key = logoFailureKey(opts);
   const ts = map.get(key);
@@ -100,7 +100,7 @@ export function rememberLogoFailure(opts: Pick<LogoLookupOptions, 'symbol' | 'ki
   persistFailureMap(map);
 }
 
-export function clearFailedLogos(): void {
+function clearFailedLogos(): void {
   failureMap = new Map();
   try {
     if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(FAILURE_STORAGE_KEY);
@@ -138,7 +138,7 @@ export function loadUnderlyingLogos(): Promise<Record<string, UnderlyingLogo>> {
 }
 
 /** Synchronous lookup into the already-loaded curated local manifest. */
-export function underlyingLogoUrl(symbol: string, kind: 'index' | 'stock' = 'stock'): string | null {
+function underlyingLogoUrl(symbol: string, kind: 'index' | 'stock' = 'stock'): string | null {
   const norm = normalizeSymbol(symbol);
   if (!norm || !manifest) return null;
   const entry = manifest[norm];
@@ -167,7 +167,7 @@ export function resolveLogoUrl(opts: LogoLookupOptions): string | null {
   if (hasFailedLogo({ symbol: norm, kind, exch })) return null;
 
   // Priority 2/3: Persistent disk-cached or on-demand API image served from 'self'
-  const params = new URLSearchParams({ symbol: norm, kind });
+  const params = new URLSearchParams({ symbol: norm, kind, fallback: 'monogram' });
   if (exch) params.set('exch', exch);
   const isin = (opts.isin || '').trim().toUpperCase();
   if (/^IN[A-Z0-9]{10}$/.test(isin)) params.set('isin', isin);

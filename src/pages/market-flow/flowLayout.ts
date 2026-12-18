@@ -68,8 +68,6 @@ export function niceStep(range: number, plotPx: number, minGap: number, candidat
 
 /** Candidate steps for the change axis, in %. */
 export const CHANGE_STEPS = [0.1, 0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 50] as const;
-/** Candidate steps for the time axis, in minutes. */
-export const TIME_STEPS_MIN = [5, 10, 15, 30, 60, 120] as const;
 
 /** The value at quantile `q` (0 to 1) of an ascending list; 0 for an empty one. */
 export function quantile(sorted: readonly number[], q: number): number {

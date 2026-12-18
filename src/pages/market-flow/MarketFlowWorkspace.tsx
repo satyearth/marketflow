@@ -549,7 +549,7 @@ export function MarketFlowWorkspace({
                       </div>
                       {showRangebound && (
                         <div className="mf-tile-grid">
-                          {rangeRows.slice(0, 48).map(s => (
+                          {rangeRows.map(s => (
                             <FlowInstrumentTile
                               key={s.symbol}
                               stock={s}
@@ -977,7 +977,7 @@ function FlowFanChart({
                 role="button"
                 tabIndex={0}
                 aria-label={`${stock.symbol} ${pctText(stock.changePct)}, inspect details`}
-                style={{ cursor: 'pointer', outline: 'none' }}
+                style={{ cursor: 'pointer' }}
                 opacity={focusSym ? (isLit ? 1 : 0.36) : 1}
                 onPointerEnter={() => onHoverSymbol(stock.symbol)}
                 onFocus={() => onHoverSymbol(stock.symbol)}
@@ -1352,7 +1352,7 @@ function RankedTableView({
           </tr>
         </thead>
         <tbody>
-          {combined.slice(0, 150).map(stock => {
+          {combined.map(stock => {
             const held = stock.checks.filter(c => c.pass === true).length;
             const counted = stock.checks.filter(c => c.pass != null).length;
             return (
@@ -1361,6 +1361,8 @@ function RankedTableView({
                 className={selectedSymbol === stock.symbol ? 'is-row-selected' : undefined}
                 onPointerEnter={() => onHover(stock.symbol)}
                 onPointerLeave={() => onHover(null)}
+                tabIndex={0}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
                 onClick={e => onSelect(stock.symbol, e.currentTarget)}
                 style={{ cursor: 'pointer' }}
               >

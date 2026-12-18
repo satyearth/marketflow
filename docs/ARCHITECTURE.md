@@ -22,7 +22,7 @@ Local Node.js HTTP Server (server/index.mjs :8787)
   1. `/overview` — Index derivatives grid, directional breadth, build-up matrix, leaders, sector summary (`src/pages/overview/OverviewPage.tsx`)
   2. `/market-flow` — Individual-instrument fan chart (`FlowFanChart`), sector leadership, ranked flow tiles, table view, and detail drawer (`src/pages/market-flow/`)
   3. `/sectors` — Equity sector median ranking separating benchmark indices (`src/pages/sectors/SectorsPage.tsx`)
-  4. `/option-chain` — Complete-chain analytics, sticky CE/Strike/PE table, 7 analytics charts, and Strategy Payoff Calculator (`src/pages/option-chain/`)
+  4. `/option-chain` — Complete-chain analytics, sticky CE/Strike/PE table, 6 analytics charts and the Strategy Payoff Calculator chart (`src/pages/option-chain/`)
   5. `/futures` — Near/Next/Far scanner, basis, carry, rollover tracker, and candlestick charts (`src/pages/futures/`)
   6. `/open-interest` — Build-up scanner, 4-quadrant scatter, gainers/losers, and sector OI breakdown (`src/pages/open-interest/`)
   7. `/setup` — Broker-neutral onboarding (`Demo Mode` vs `Your Own API`), connection test, disconnect, and credential removal (`src/pages/setup/ApiSetupPage.tsx`)
@@ -36,7 +36,7 @@ Local Node.js HTTP Server (server/index.mjs :8787)
 - **Collector & On-Demand APIs (`server/index.mjs`):**
   - Background collector builds the nearest live expiry market file (`/api/market`, compact schema encoded via `server/marketFile.mjs`) across supported F&O instruments (`WORKERS = 8`) and stores 1-minute intraday snapshots under `server/data/<providerId>/<YYYY-MM-DD>/` for 15m/1h lookbacks.
   - On-demand endpoints serve `GET /api/chain/:symbol` (`30s` TTL cache keyed by `${u.exch}|${symbol}|${expiry}`) and `GET /api/futures` (`1–25` batched symbols) + `GET /api/futures/:symbol` (`60s` TTL cache keyed by `${u.exch}|${symbol}|${session}`).
-  - Exchange-qualified resolution (`findUnderlying(symbol, exch)` via `${u.exch}:${u.symbol}`) prevents same-symbol collisions between NSE and BSE derivatives.
+  - When two exchanges list the same symbol, the instruments and market endpoints expose exchange-prefixed identifiers such as `NSE:ABC` and `BSE:ABC`. An ambiguous unqualified request cannot select an exchange. Exchange-qualified resolution (`findUnderlying(symbol, exch)` via `${u.exch}:${u.symbol}`) prevents same-symbol collisions between NSE and BSE derivatives.
   - `switchProvider(cfg)` increments `buildEpoch` to abort in-flight workers cleanly and clears `ladderCache`, `futuresCache`, and `chainCache`.
 - **Dynamic Instrument Discovery:** On `init()`, providers may expose `instruments()` (`upstox`, `demo`, `recorded`, `archive`, optional `MF_HTTP_INSTRUMENTS`), falling back cleanly to `public/underlyings.json` and marking unavailable instruments `supported: false`.
 - **Logo Resolution (`server/logos.mjs`):** Local-first resolution checks `public/brand/underlyings/manifest.json` -> `<dataDir>/logo-cache/` -> `https://api.dharun.dev` (4 concurrent workers, 15m negative cache, magic-byte & SVG active-content validation) -> crisp symbol monogram fallback.

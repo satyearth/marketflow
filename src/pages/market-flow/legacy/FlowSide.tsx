@@ -6,7 +6,7 @@ import { loadingFeatured } from './demoFeatured';
 import { BuildMark, buildUpText, ChangeText, DotMeter, heatStyle, pctText, TickFlash, signedText, Spark, toneOf } from '@/pages/market-flow/FlowParts';
 import { levelText, type FlowStock } from '@/pages/market-flow/marketFlowModel';
 
-export type HalfSide = 'bullish' | 'bearish';
+type HalfSide = 'bullish' | 'bearish';
 
 interface FlowHalfProps {
   side: HalfSide;
@@ -118,7 +118,7 @@ const FlowTile = memo(function FlowTile({ stock, first, side, total }: { stock: 
 });
 
 /** A large card: the reading in full at a glance, with the day's line and the levels either side of spot. */
-export const FlowCard = memo(function FlowCard({ stock, side, loading = false }: { stock: FlowStock; side: HalfSide; loading?: boolean }) {
+const FlowCard = memo(function FlowCard({ stock, side, loading = false }: { stock: FlowStock; side: HalfSide; loading?: boolean }) {
   const focus = useFlowFocus();
   const price = stock.fut?.price ?? stock.spot;
   return (

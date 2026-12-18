@@ -91,7 +91,7 @@ const TOPICS: readonly HelpTopic[] = [
     summary: 'Every screen clearly labels where its numbers come from so simulated or reconstructed paths are never mistaken for live ticks.',
     keywords: ['provenance', 'freshness', 'bhavcopy', 'archive', 'market closed', 'calendar', 'stale', 'unavailable'],
     details: [
-      'Live / Delayed: Quotes from your connected market-data provider during or after NSE/BSE market hours (09:15–15:30 IST on exchange trading days).',
+      'Live / Delayed: Quotes from your connected market-data provider during or after NSE/BSE market hours (09:15–15:40 IST for the configured derivatives calendar on exchange trading days).',
       'Simulated (Demo): Generated mathematical prices and chains for learning.',
       'Recorded: Previously captured session ticks replayed minute-by-minute (note that option snapshot OI remains as recorded).',
       'Reconstructed 1m: Real exchange end-of-day Bhavcopy settlement/OI combined with synthetic intraday interpolation—not genuine minute exchange history.',
@@ -118,7 +118,7 @@ const TOPICS: readonly HelpTopic[] = [
     summary: 'Visualize how every measured F&O instrument moves together relative to Day prev-close or 1h/15m baselines.',
     keywords: ['fan chart', 'conviction', 'accumulation zone', 'rangebound', 'bullish', 'bearish', 'timeframe'],
     details: [
-      'Each path tracks percentage return from the previous close (Day) or start of the rolling 1h / 15m window, grouped into Bullish (≥ +0.5%), Rangebound (±0.5%), and Bearish (≤ −0.5%).',
+      'Each path tracks percentage return from the previous close (Day) or start of the rolling 1h / 15m window, with bullish and bearish thresholds of ±0.5% for Day, ±0.3% for 1h and ±0.15% for 15m. Smaller moves are rangebound.',
       'Conviction Checks score structural consistency across timeframe alignment, futures OI build-up, spot confirmation, and option OI headroom—displayed as passed/applicable checks.',
       '15-minute Accumulation Zones highlight compact price bands where the sharpest recent futures OI additions clustered; they are historical activity markers, never guaranteed support or resistance.',
     ],
@@ -211,7 +211,7 @@ const TOPICS: readonly HelpTopic[] = [
     details: [
       'Not connected / Invalid or expired credentials: Open API Connection, generate a fresh daily access token from your provider, and click Test Connection before saving.',
       'Unsupported API or missing OI/candles: Ensure your chosen adapter or Custom HTTP bridge matches MarketFlow’s normalized endpoints; unsupported symbols are flagged rather than filled with fake data.',
-      'Rate limits (HTTP 429) or stale quotes: Enable Manual only refresh in Settings temporarily, or verify NSE/BSE exchange market hours (09:15–15:30 IST).',
+      'Rate limits (HTTP 429) or stale quotes: Manual only pauses automatic Option Chain refreshes. Background collection continues. Check your provider limits and session hours (09:15–15:40 IST for the configured derivatives calendar).',
       'Local server not running / port busy: Stop old terminal windows and run start.bat (or npm run launch); the launcher detects busy ports and selects a free localhost port cleanly. Never share logs containing raw tokens.',
     ],
     link: { to: '/setup', label: 'Check API Connection' },

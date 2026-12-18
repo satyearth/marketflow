@@ -74,7 +74,7 @@ describe('SymbolMark', () => {
       const { container, unmount } = render(<SymbolMark symbol="JIOFIN" kind="stock" exch="NSE" variant="card" />);
       await act(async () => {});
       const img = container.querySelector('.ui-symbol-mark__art')!;
-      expect(img).toHaveAttribute('src', '/api/logos/image?symbol=JIOFIN&kind=stock&exch=NSE');
+      expect(img).toHaveAttribute('src', '/api/logos/image?symbol=JIOFIN&kind=stock&fallback=monogram&exch=NSE');
       fireEvent.error(img);
       expect(container.querySelector('.ui-symbol-mark')).not.toHaveClass('has-art');
       unmount();

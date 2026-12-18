@@ -21,7 +21,7 @@ export interface InstrumentFilterCriteria {
   contractKind?: 'any' | 'options' | 'futures';
 }
 
-export const MAJOR_INDEX_ORDER = [
+const MAJOR_INDEX_ORDER = [
   'NIFTY',
   'BANKNIFTY',
   'FINNIFTY',
@@ -51,7 +51,7 @@ export function isInstrumentSupported(
   return true;
 }
 
-export function matchesInstrumentFilter(
+function matchesInstrumentFilter(
   u: Underlying,
   criteria: InstrumentFilterCriteria,
 ): boolean {

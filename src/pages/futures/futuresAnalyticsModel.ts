@@ -42,9 +42,9 @@ export interface FuturesContractRow {
 export interface FuturesRolloverSummary {
   symbol: string;
   nearExpiry: string | null;
-  totalOi: number;
-  nearOi: number;
-  nextAndFarOi: number;
+  totalOi: number | null;
+  nearOi: number | null;
+  nextAndFarOi: number | null;
   rolloverSharePct: number | null;
   combinedPrevOi: number | null;
   combinedOiChangePct: number | null;
@@ -61,7 +61,7 @@ export function daysUntilExpiry(expiry: string, sessionDate: string): number {
 }
 
 export function computeBasisAndCarry(futuresPrice: number | null, spot: number, dte: number) {
-  if (futuresPrice == null || !(futuresPrice > 0) || !(spot > 0)) {
+  if (!Number.isFinite(spot) || !Number.isFinite(futuresPrice) || futuresPrice == null || !(futuresPrice > 0) || !(spot > 0)) {
     return { basis: null, basisPct: null, basisKind: 'unavailable' as const, annualizedCarryPct: null };
   }
   const basis = futuresPrice - spot;
@@ -80,13 +80,17 @@ export function buildFuturesSummary(
   const series = nearSeries(market, u.symbol);
   if (!series || !months?.length) return null;
 
-  const sortedMonths = [...months].sort((a, b) => a.date.localeCompare(b.date));
+  const sortedMonths = [...months].filter(m => {
+    const ms = Date.parse(m.date + 'T00:00:00Z');
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === m.date && m.date >= market.date;
+  }).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+  if (!sortedMonths.length) return null;
   const contracts: FuturesContractRow[] = [];
   let totalOi = 0;
   let nearOi = 0;
   let nearExpiry: string | null = null;
 
-  sortedMonths.slice(0, 3).forEach((m, idx) => {
+  sortedMonths.forEach((m, idx) => {
     const mi = (idx <= 2 ? idx : 2) as 0 | 1 | 2;
     const candles = normaliseMonthCandles(m.candles);
     const last = candles.at(-1);
@@ -102,7 +106,7 @@ export function buildFuturesSummary(
     const { basis, basisPct, basisKind, annualizedCarryPct } = computeBasisAndCarry(price, series.spot, dte);
     const buildUp = priceChange != null && oiChange != null ? futuresBuildUp(priceChange, oiChange) : null;
     const rawVol = (m as FuturesMonth & { volume?: number }).volume;
-    const volume = typeof rawVol === 'number' && Number.isFinite(rawVol) ? rawVol : null;
+    const volume = typeof rawVol === 'number' && Number.isFinite(rawVol) && rawVol >= 0 ? rawVol : null;
 
     if (oi != null) {
       totalOi += oi;
@@ -145,15 +149,16 @@ export function buildFuturesSummary(
   const combinedOiChangePct = combinedLast && combined?.prevOi != null && combined.prevOi > 0
     ? ((combinedLast.oi - combined.prevOi) / combined.prevOi) * 100
     : null;
+  const complete = contracts.every(c => c.oi != null);
   const nextAndFarOi = Math.max(0, totalOi - nearOi);
-  const rolloverSharePct = totalOi > 0 ? (nextAndFarOi / totalOi) * 100 : null;
+  const rolloverSharePct = complete && contracts.length > 1 && totalOi > 0 ? (nextAndFarOi / totalOi) * 100 : null;
 
   return {
     symbol: u.symbol,
     nearExpiry,
-    totalOi,
-    nearOi,
-    nextAndFarOi,
+    totalOi: complete ? totalOi : null,
+    nearOi: contracts[0].oi,
+    nextAndFarOi: complete && contracts.length > 1 ? nextAndFarOi : null,
     rolloverSharePct,
     combinedPrevOi: combined?.prevOi ?? null,
     combinedOiChangePct,

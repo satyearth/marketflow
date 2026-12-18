@@ -211,8 +211,8 @@ export function PremiumChart({ chain }: ChartProps) {
   const ph = H - PAD.top - PAD.bottom;
   const xOf = (k: number) => PAD.left + ((k - minK) / Math.max(1, maxK - minK)) * pw;
   const yOf = (p: number) => PAD.top + (1 - p / maxP) * ph;
-  const callPath = rows.filter(r => r.call).map((r, i) => `${i ? 'L' : 'M'}${xOf(r.strike).toFixed(1)},${yOf(r.call!.ltp).toFixed(1)}`).join('');
-  const putPath = rows.filter(r => r.put).map((r, i) => `${i ? 'L' : 'M'}${xOf(r.strike).toFixed(1)},${yOf(r.put!.ltp).toFixed(1)}`).join('');
+  const callPath = rows.filter(r => r.call?.ltp != null).map((r, i) => `${i ? 'L' : 'M'}${xOf(r.strike).toFixed(1)},${yOf(r.call!.ltp!).toFixed(1)}`).join('');
+  const putPath = rows.filter(r => r.put?.ltp != null).map((r, i) => `${i ? 'L' : 'M'}${xOf(r.strike).toFixed(1)},${yOf(r.put!.ltp!).toFixed(1)}`).join('');
 
   return (
     <figure className="an-card" aria-label="Strike-level option premiums">

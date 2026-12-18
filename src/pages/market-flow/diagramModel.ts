@@ -10,7 +10,7 @@ import type { FlowCandle } from './marketFlowModel';
  */
 
 /** The knee of the compressed scale, %: moves under it are near linear, larger ones are drawn on a log. */
-export const SCALE_KNEE = 0.35;
+const SCALE_KNEE = 0.35;
 
 const g = (abs: number) => Math.log1p(abs / SCALE_KNEE);
 
@@ -34,8 +34,6 @@ export function compressedTicks(reach: number, half: number, minPx = 22): number
   }
   return out;
 }
-
-export interface GateRow { symbol: string; y: number }
 
 /**
  * Where each line lands in the tunnels. Every up line is squeezed into one

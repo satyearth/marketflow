@@ -312,7 +312,9 @@ export function OiAnalyticsPage({ universe }: OiAnalyticsPageProps) {
               {visible.map(s => {
                 const cls = classifyOiRow(s);
                 return (
-                  <tr key={s.symbol} onClick={() => setSelectedSymbol(s.symbol)} style={{ cursor: 'pointer' }}>
+                  <tr key={s.symbol} tabIndex={0}
+                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
+                    onClick={() => setSelectedSymbol(s.symbol)} style={{ cursor: 'pointer' }}>
                     <td className="is-left"><b>{s.symbol}</b></td>
                     <td className="is-left">{s.sectorLabel}</td>
                     <td>{fmtQuote(s.spot, s.kind)}</td>

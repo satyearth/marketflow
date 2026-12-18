@@ -73,9 +73,9 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
 ];
 
-function stateTone(cs: ConnectionState | undefined): { dot: 'up' | 'warn' | 'down'; label: string } {
+function stateTone(cs: ConnectionState | undefined, kindDisplay: string): { dot: 'up' | 'warn' | 'down'; label: string } {
   switch (cs) {
-    case 'connected': return { dot: 'up', label: 'Live connected' };
+    case 'connected': return { dot: 'up', label: kindDisplay };
     case 'demo_mode': return { dot: 'warn', label: 'Demo (simulated)' };
     case 'market_closed': return { dot: 'warn', label: 'Market closed' };
     case 'connecting': return { dot: 'warn', label: 'Connecting…' };
@@ -103,9 +103,17 @@ export function AppShell({ title, description, actions, children }: AppShellProp
   }, [location.pathname]);
 
   useEffect(() => {
-    let active = true;
-    void feedStatus().then(st => { if (active) setStatus(st); });
-    return () => { active = false; };
+    let revision = 0;
+    const syncStatus = () => {
+      const current = ++revision;
+      void feedStatus().then(st => { if (current === revision) setStatus(st); });
+    };
+    syncStatus();
+    window.addEventListener('orderflow:provider-changed', syncStatus);
+    return () => {
+      revision++;
+      window.removeEventListener('orderflow:provider-changed', syncStatus);
+    };
   }, [location.pathname]);
 
   useEffect(() => {
@@ -115,7 +123,6 @@ export function AppShell({ title, description, actions, children }: AppShellProp
     return () => window.removeEventListener('keydown', onKey);
   }, [drawerOpen]);
 
-  const tone = stateTone(status?.connectionState);
   const providerLabel = status?.provider?.label ?? 'No API connected';
   const rawKind = status?.provider?.dataKind ?? (status?.configured === false ? 'setup' : 'offline');
   const kindDisplay =
@@ -126,6 +133,7 @@ export function AppShell({ title, description, actions, children }: AppShellProp
     rawKind === 'reconstructed' ? 'Historical archive' :
     rawKind === 'setup' ? 'Setup required' : 'Offline';
 
+  const tone = stateTone(status?.connectionState, kindDisplay);
   const navContent = (
     <nav className="wb-nav" aria-label="Main navigation">
       {NAV_GROUPS.map(group => (

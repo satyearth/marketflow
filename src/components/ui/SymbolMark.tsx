@@ -33,9 +33,9 @@ const INDEX_MONOGRAM: Record<string, string> = {
   FOCIT: 'IT',
 };
 
-export type SymbolMarkVariant = 'table' | 'card' | 'detail';
+type SymbolMarkVariant = 'table' | 'card' | 'detail';
 
-export const SYMBOL_MARK_SIZES: Record<SymbolMarkVariant, number> = {
+const SYMBOL_MARK_SIZES: Record<SymbolMarkVariant, number> = {
   table: 24,
   card: 28,
   detail: 40,

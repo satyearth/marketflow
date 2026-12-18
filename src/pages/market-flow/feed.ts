@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { clearRequestCache } from '@/services/requestCache';
 import { getLatestTradingSessionDate, isMarketSessionTime } from '@/domain/marketSession';
-import type { Underlying } from '@/services/underlyings';
 import { combineMonths, type FuturesMonth, type FuturesSeries } from '@/domain/futuresModel';
 import { parseMarketFile, type ContractMarket } from '@/domain/contractScanModel';
 
@@ -72,42 +71,6 @@ export interface PublicConfig {
   };
 }
 
-export interface ProviderSpec {
-  id: string;
-  name: string;
-  category: 'primary' | 'advanced';
-  connectable: boolean;
-  adapterStatus: 'implemented' | 'not_implemented';
-  verificationStatus: 'verified_local' | 'mock_tested' | 'live_verified';
-  requiresSecret: boolean;
-  secretLabel: string | null;
-  exchanges: string[];
-  dataKindDefault: DataKind;
-  rateLimitSummary: string;
-  subscriptionNote: string;
-  capabilities: Record<string, boolean | string>;
-  description: string;
-}
-
-export interface BrokerEvaluationEntry {
-  id: string;
-  name: string;
-  connectable: false;
-  adapterStatus: 'not_implemented';
-  authModel: string;
-  rateLimit: string;
-  subscription: string;
-  notes: string;
-  customHttpBridgePossible: boolean;
-}
-
-export interface ProvidersCatalogResponse {
-  activeProviderId: string | null;
-  connectionState: ConnectionState;
-  providers: ProviderSpec[];
-  brokerEvaluation: BrokerEvaluationEntry[];
-}
-
 export interface ConnectionTestResult {
   ok: boolean;
   connectionState: ConnectionState;
@@ -127,12 +90,6 @@ const CONFIG_HEADERS = {
   'Content-Type': 'application/json',
   'X-Requested-With': 'OrderFlow',
 };
-
-export async function fetchProviders(): Promise<ProvidersCatalogResponse> {
-  const res = await fetch(`${API}/api/providers`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Providers ${res.status}`);
-  return res.json();
-}
 
 export async function fetchConfig(): Promise<PublicConfig> {
   const res = await fetch(`${API}/api/config`, { cache: 'no-store' });
@@ -178,7 +135,7 @@ export async function deleteConfig(): Promise<PublicConfig> {
   return body;
 }
 
-export function useFeedStatus(): FeedStatus | null {
+function useFeedStatus(): FeedStatus | null {
   const [status, setStatus] = useState<FeedStatus | null>(null);
   useEffect(() => { let live = true; void feedStatus().then(s => { if (live) setStatus(s); }); return () => { live = false; }; }, []);
   return status;
@@ -188,39 +145,34 @@ export function useFeedStatus(): FeedStatus | null {
 const moving = (status: FeedStatus | null) => Boolean(status?.provider?.alwaysLive) || isMarketSessionTime(Date.now());
 const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
 
-export async function fetchMarket(signal?: AbortSignal): Promise<ContractMarket | null> {
+async function fetchMarket(signal?: AbortSignal): Promise<ContractMarket | null> {
   const res = await fetch(`${API}/api/market`, { cache: 'no-store', signal });
   if (!res.ok) throw new Error(res.status === 503 ? ((await res.json().catch(() => null))?.error ?? 'The market is still loading.') : `Market ${res.status}`);
   return parseMarketFile(await res.json());
 }
 
-export async function fetchMarketMinute(date: string, minute: string): Promise<ContractMarket | null> {
-  const res = await fetch(`${API}/api/market/${date}/${minute}`);
-  return res.ok ? parseMarketFile(await res.json()) : null;
-}
-
-export async function fetchFutures(symbol: string, session: string): Promise<FuturesSeries | null> {
-  const res = await fetch(`${API}/api/futures/${encodeURIComponent(symbol)}?session=${session}`, { cache: 'no-store' });
+async function fetchFutures(symbol: string, session: string, signal?: AbortSignal): Promise<FuturesSeries | null> {
+  const res = await fetch(`${API}/api/futures/${encodeURIComponent(symbol)}?session=${session}`, { cache: 'no-store', signal });
   if (!res.ok) throw new Error(`Futures ${symbol}: ${res.status}`);
   const body = await res.json() as { months: FuturesMonth[] };
   return combineMonths(symbol, body.months ?? []);
 }
 
-export async function fetchFuturesBatchRaw(symbols: readonly string[], session: string): Promise<{ results: Map<string, FuturesMonth[] | null>; failed: Set<string> }> {
-  const res = await fetch(`${API}/api/futures?symbols=${symbols.map(encodeURIComponent).join(',')}&session=${session}`, { cache: 'no-store' });
+export async function fetchFuturesBatchRaw(symbols: readonly string[], session: string, signal?: AbortSignal): Promise<{ results: Map<string, FuturesMonth[] | null>; failed: Set<string> }> {
+  const res = await fetch(`${API}/api/futures?symbols=${symbols.map(encodeURIComponent).join(',')}&session=${session}`, { cache: 'no-store', signal });
   if (!res.ok) throw new Error(`Futures batch: ${res.status}`);
   const body = await res.json() as { results?: Record<string, FuturesMonth[] | null>; failed?: string[] };
   const results = new Map<string, FuturesMonth[] | null>();
   const failed = new Set<string>(body.failed ?? []);
   for (const symbol of symbols) {
-    if (failed.has(symbol)) continue;
+    if (failed.has(symbol)) { results.set(symbol, null); continue; }
     results.set(symbol, body.results?.[symbol] ?? null);
   }
   return { results, failed };
 }
 
-export async function fetchFuturesBatch(symbols: readonly string[], session: string): Promise<{ results: Map<string, FuturesSeries | null>; failed: Set<string> }> {
-  const { results: raw, failed } = await fetchFuturesBatchRaw(symbols, session);
+async function fetchFuturesBatch(symbols: readonly string[], session: string, signal?: AbortSignal): Promise<{ results: Map<string, FuturesSeries | null>; failed: Set<string> }> {
+  const { results: raw, failed } = await fetchFuturesBatchRaw(symbols, session, signal);
   const results = new Map<string, FuturesSeries | null>();
   for (const [symbol, months] of raw) {
     results.set(symbol, months ? combineMonths(symbol, months) : null);
@@ -309,6 +261,7 @@ export function useFuturesFeed(symbols: readonly string[], enabled: boolean, sta
   useEffect(() => {
     if (!enabled || !symbols.length) return undefined;
     let cancelled = false;
+    const controller = new AbortController();
     // Put NIFTY in its own leading batch so the reference line lands immediately, then chunk the rest.
     const batches: string[][] = [];
     let start = 0;
@@ -318,7 +271,7 @@ export function useFuturesFeed(symbols: readonly string[], enabled: boolean, sta
     if (tick === 0) setDone(0);
     const readBatch = async (batch: string[]) => {
       try {
-        const { results, failed: batchFailed } = await fetchFuturesBatch(batch, session);
+        const { results, failed: batchFailed } = await fetchFuturesBatch(batch, session, controller.signal);
         if (cancelled) return;
         setSeries(current => {
           const next = new Map(current);
@@ -336,13 +289,14 @@ export function useFuturesFeed(symbols: readonly string[], enabled: boolean, sta
           return changed ? next : current;
         });
       } catch {
+        if (cancelled) return;
         // Fallback to single-symbol reads if batch endpoint is unavailable.
         await Promise.all(batch.map(async symbol => {
           let result: FuturesSeries | null = null;
           let ok = true;
-          try { result = await fetchFutures(symbol, session); } catch { ok = false; }
+          try { result = await fetchFutures(symbol, session, controller.signal); } catch { ok = false; }
           if (cancelled) return;
-          if (ok || tick === 0) setSeries(current => new Map(current).set(symbol, result));
+          setSeries(current => new Map(current).set(symbol, result));
           setFailed(current => {
             if (ok ? !current.has(symbol) : current.has(symbol)) return current;
             const next = new Set(current);
@@ -355,11 +309,9 @@ export function useFuturesFeed(symbols: readonly string[], enabled: boolean, sta
     };
     const worker = async () => { while (cursor < batches.length && !cancelled) await readBatch(batches[cursor++]); };
     void Promise.all(Array.from({ length: Math.min(BATCH_WORKERS, batches.length) }, worker));
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
     // `key` stands for the symbol list.
   }, [key, enabled, session, tick]);
 
   return { series, failed, read: tick === 0 ? Math.min(done, symbols.length) : symbols.length, total: symbols.length, session };
 }
-
-export type { Underlying };

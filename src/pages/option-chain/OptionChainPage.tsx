@@ -126,6 +126,7 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
   const [sectorFilter, setSectorFilter] = useState<string>('all');
   const [showUnsupported, setShowUnsupported] = useState(false);
   const [expiry, setExpiry] = useState<string>(() => params.get('expiry') || '');
+  const requestId = useRef(0);
   const skipNextFetchRef = useRef<{ symbol: string; expiry: string } | null>(null);
   const [range, setRange] = useState<StrikeRange>(init.range);
   const [money, setMoney] = useState<MoneyFilter>(init.money);
@@ -179,39 +180,41 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
   }, [paramSymbol, paramExpiry, paramExch]);
 
   const activeUnderlying = useMemo(
-    () => (urlExch ? universe.find(u => u.symbol === symbol && u.exch.toUpperCase() === urlExch) : undefined)
-      ?? universe.find(u => u.symbol === symbol)
+    () => universe.find(u => u.symbol === symbol && (!urlExch || u.exch.toUpperCase() === urlExch))
       ?? null,
     [universe, symbol, urlExch],
   );
   const isIndexUnderlying = activeUnderlying?.kind === 'index';
-  const isSelectedUnsupported = Boolean(activeUnderlying && !isInstrumentSupported(activeUnderlying, 'options'));
+  const isSelectedUnsupported = !activeUnderlying || !isInstrumentSupported(activeUnderlying, 'options');
 
   const loadChain = useCallback(async (sym: string, exp?: string, force = false, signal?: AbortSignal) => {
-    const meta = (urlExch ? universe.find(u => u.symbol === sym && u.exch.toUpperCase() === urlExch) : undefined)
-      ?? universe.find(u => u.symbol === sym);
-    if (meta && !isInstrumentSupported(meta, 'options')) {
+    const current = ++requestId.current;
+    const meta = universe.find(u => u.symbol === sym && (!urlExch || u.exch.toUpperCase() === urlExch));
+    if (!meta || !isInstrumentSupported(meta, 'options')) {
       setResponse(null);
       setLoading(false);
-      setError(`${sym} (${meta.exch}) options are not available on the active data provider.`);
+      setError(`${sym}${meta || urlExch ? ' (' + (meta?.exch || urlExch) + ')' : ''} options are not available on the active data provider.`);
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchOptionChain(sym, exp || undefined, { signal, force, exch: meta?.exch });
-      if (signal?.aborted) return;
+      const data = await fetchOptionChain(sym, exp || undefined, { signal, force, exch: meta.exch });
+      if (signal?.aborted || current !== requestId.current) return;
       setResponse(data);
       const nextExp = data.expiry ?? '';
       if (!exp && nextExp) {
         skipNextFetchRef.current = { symbol: sym, expiry: nextExp };
       }
-      setExpiry(nextExp);
+      if (exp && !nextExp) {
+        setError('This expiry is unavailable. Select another listed expiry.');
+      } else setExpiry(nextExp);
     } catch (e) {
-      if ((e as Error).name === 'AbortError' || signal?.aborted) return;
+      if ((e as Error).name === 'AbortError' || signal?.aborted || current !== requestId.current) return;
+      setResponse(null);
       setError((e as Error).message || 'Could not load option chain.');
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!signal?.aborted && current === requestId.current) setLoading(false);
     }
   }, [universe, urlExch]);
 
@@ -249,23 +252,17 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
   // Clear stale strategy legs if snapshot switches underlying or expiry, and seed default ATM straddle
   useEffect(() => {
     if (!snapshot) return;
-    if (legsContext && (snapshot.symbol !== legsContext.symbol || snapshot.expiry !== legsContext.expiry)) {
-      setStrategyLegs([]);
-      setLegsContext(null);
-      return;
+    if (snapshot.symbol === legsContext?.symbol && snapshot.expiry === legsContext.expiry) return;
+    const atm = snapshot.rows.find(r => r.isAtm);
+    const seeded: StrategyLeg[] = [];
+    for (const side of ['CE', 'PE'] as const) {
+      const premium = side === 'CE' ? atm?.call?.ltp : atm?.put?.ltp;
+      if (atm && premium != null && premium > 0) {
+        seeded.push({ id: 'leg-' + side, action: 'BUY', side, strike: atm.strike, premium, lots: 1 });
+      }
     }
-    if (!snapshot.atmStrike) return;
-    const atm = snapshot.rows.find(r => r.strike === snapshot.atmStrike);
-    if (!atm) return;
-    setStrategyLegs(prev => {
-      if (prev.length > 0) return prev;
-      const seeded: StrategyLeg[] = [
-        ...(atm.call ? [{ id: 'leg-ce', action: 'BUY' as const, side: 'CE' as const, strike: atm.strike, premium: atm.call.ltp, lots: 1 }] : []),
-        ...(atm.put ? [{ id: 'leg-pe', action: 'BUY' as const, side: 'PE' as const, strike: atm.strike, premium: atm.put.ltp, lots: 1 }] : []),
-      ];
-      if (seeded.length) setLegsContext({ symbol: snapshot.symbol, expiry: snapshot.expiry });
-      return seeded;
-    });
+    setStrategyLegs(seeded);
+    setLegsContext({ symbol: snapshot.symbol, expiry: snapshot.expiry });
   }, [snapshot, legsContext]);
 
   const availability = useMemo(() => summarizeInstrumentAvailability(universe, 'options'), [universe]);
@@ -293,6 +290,7 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
   }), [universe, exchange, group, sectorFilter, showUnsupported]);
 
   const selectSymbol = useCallback((nextSym: string) => {
+    setResponse(null);
     setSymbol(nextSym);
     setUrlExch('');
     setExpiry('');
@@ -302,6 +300,7 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
   }, []);
 
   const selectExpiry = useCallback((nextExp: string) => {
+    setResponse(null);
     setExpiry(nextExp);
     setSelectedStrike(null);
     setStrategyLegs([]);
@@ -369,6 +368,7 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
     URL.revokeObjectURL(url);
   };
 
+  const atmCall = snapshot?.rows.find(r => r.isAtm)?.call?.ltp;
   const addLeg = (side: 'CE' | 'PE', action: 'BUY' | 'SELL', strike: number, premium: number) => {
     if (snapshot) setLegsContext({ symbol: snapshot.symbol, expiry: snapshot.expiry });
     setStrategyLegs(prev => [...prev, { id: `${Date.now()}-${Math.random()}`, action, side, strike, premium, lots: 1 }]);
@@ -849,16 +849,16 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
                     <span className="an-note">{greekBadge}</span>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    {selectedRow.call && (
+                    {selectedRow.call?.ltp != null && selectedRow.call.ltp > 0 && (
                       <>
-                        <Button size="S" intent="secondary" onClick={() => { addLeg('CE', 'BUY', selectedRow.strike, selectedRow.call!.ltp); setActiveTab('payoff'); }}>+ Buy Call</Button>
-                        <Button size="S" intent="secondary" onClick={() => { addLeg('CE', 'SELL', selectedRow.strike, selectedRow.call!.ltp); setActiveTab('payoff'); }}>+ Sell Call</Button>
+                        <Button size="S" intent="secondary" onClick={() => { addLeg('CE', 'BUY', selectedRow.strike, selectedRow.call!.ltp!); setActiveTab('payoff'); }}>+ Buy Call</Button>
+                        <Button size="S" intent="secondary" onClick={() => { addLeg('CE', 'SELL', selectedRow.strike, selectedRow.call!.ltp!); setActiveTab('payoff'); }}>+ Sell Call</Button>
                       </>
                     )}
-                    {selectedRow.put && (
+                    {selectedRow.put?.ltp != null && selectedRow.put.ltp > 0 && (
                       <>
-                        <Button size="S" intent="secondary" onClick={() => { addLeg('PE', 'BUY', selectedRow.strike, selectedRow.put!.ltp); setActiveTab('payoff'); }}>+ Buy Put</Button>
-                        <Button size="S" intent="secondary" onClick={() => { addLeg('PE', 'SELL', selectedRow.strike, selectedRow.put!.ltp); setActiveTab('payoff'); }}>+ Sell Put</Button>
+                        <Button size="S" intent="secondary" onClick={() => { addLeg('PE', 'BUY', selectedRow.strike, selectedRow.put!.ltp!); setActiveTab('payoff'); }}>+ Buy Put</Button>
+                        <Button size="S" intent="secondary" onClick={() => { addLeg('PE', 'SELL', selectedRow.strike, selectedRow.put!.ltp!); setActiveTab('payoff'); }}>+ Sell Put</Button>
                       </>
                     )}
                     <button
@@ -910,11 +910,12 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
                     <Button
                       size="S"
                       intent="secondary"
-                      onClick={() => addLeg('CE', 'BUY', snapshot.atmStrike ?? snapshot.spot, snapshot.rows.find(r => r.strike === snapshot.atmStrike)?.call?.ltp ?? 100)}
+                      disabled={atmCall == null || atmCall <= 0}
+                      onClick={() => addLeg('CE', 'BUY', snapshot.atmStrike!, atmCall!)}
                     >
                       + Add Leg
                     </Button>
-                    <Button size="S" intent="secondary" disabled={strategyLegs.length === 0} onClick={() => { setStrategyLegs([]); setLegsContext(null); }}>
+                    <Button size="S" intent="secondary" disabled={strategyLegs.length === 0} onClick={() => { setStrategyLegs([]); }}>
                       Clear Legs
                     </Button>
                   </div>
@@ -995,7 +996,7 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
 
 function renderSideCells(leg: EnrichedLeg | null, side: 'CE' | 'PE', cols: ColVisibility, heatmap: boolean, maxOi: number, oiUnit: 'lakh' | 'compact') {
   const itmCls = leg?.moneyness === 'ITM' ? 'is-itm' : '';
-  const oiPct = leg && maxOi > 0 ? Math.min(100, (leg.oi / maxOi) * 100) : 0;
+  const oiPct = leg?.oi != null && maxOi > 0 ? Math.min(100, (leg.oi / maxOi) * 100) : 0;
   const chgCls = leg?.changePct != null ? (leg.changePct > 0.0049 ? 'an-up' : leg.changePct < -0.0049 ? 'an-down' : '') : '';
   const ltpBlock = (
     <>
@@ -1005,7 +1006,7 @@ function renderSideCells(leg: EnrichedLeg | null, side: 'CE' | 'PE', cols: ColVi
   );
   const oiBlock = cols.oi ? (
     <td className={`${itmCls} an-oi-cell`}>
-      {heatmap && leg && leg.oi > 0 && <span className={`an-oi-bar ${side === 'CE' ? 'is-call' : 'is-put'}`} style={{ width: `${oiPct}%` }} />}
+      {heatmap && leg?.oi != null && leg.oi > 0 && <span className={`an-oi-bar ${side === 'CE' ? 'is-call' : 'is-put'}`} style={{ width: `${oiPct}%` }} />}
       <span className="an-oi-cell__val">{leg ? fmtOiUnit(leg.oi, oiUnit) : '—'}</span>
     </td>
   ) : null;

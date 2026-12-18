@@ -14,7 +14,7 @@ export interface UserPreferences {
 
 const PREF_KEY = 'wb:prefs:v1';
 
-export const DEFAULT_PREFERENCES: UserPreferences = {
+const DEFAULT_PREFERENCES: UserPreferences = {
   autoRefresh: true,
   defaultSymbol: 'NIFTY',
   defaultExchange: 'ALL',
@@ -62,6 +62,19 @@ export function updatePreferences(patch: Partial<UserPreferences>): UserPreferen
   const prev = loadPreferences();
   const next: UserPreferences = { ...prev, ...patch };
   current = next;
+  // Explicit settings take precedence over the last selections on each page.
+  try {
+    if (patch.defaultTimeframe) localStorage.setItem('orderFlow:window:v1', patch.defaultTimeframe);
+    if (patch.defaultGroup) {
+      localStorage.setItem('orderFlow:scope:v1', patch.defaultGroup === 'nifty50' ? 'stocks' : patch.defaultGroup);
+      localStorage.setItem('orderFlow:universe:v1', patch.defaultGroup === 'nifty50' ? 'nifty50' : 'fno');
+    }
+    if (patch.defaultSymbol) {
+      const key = 'orderFlow:optionChainPrefs:v1';
+      const saved = JSON.parse(localStorage.getItem(key) || '{}');
+      localStorage.setItem(key, JSON.stringify({ ...saved, symbol: patch.defaultSymbol }));
+    }
+  } catch { /* Preferences still apply in memory when storage is disabled. */ }
   try { localStorage.setItem(PREF_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   applyPreferencesToDocument(next);
   listeners.forEach(fn => fn());

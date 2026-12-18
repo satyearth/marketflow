@@ -1,24 +1,14 @@
 const MARKET_TIME_ZONE = 'Asia/Kolkata';
-export const MARKET_OPEN_MINUTE = 9 * 60 + 15;
+const MARKET_OPEN_MINUTE = 9 * 60 + 15;
 /**
  * The exchanges' Closing Auction Session (CAS) took effect on 3 August 2026.
  * Cash price discovery runs from 15:15 to 15:35 and equity derivatives keep
- * trading until 15:40. `MARKET_CLOSE_MINUTE` therefore means the close of the
+ * trading until 15:40. `DERIVATIVES_CLOSE_MINUTE` therefore means the close of the
  * option-chain session, not the end of normal cash-market trading.
  */
-export const CAS_EFFECTIVE_DATE = '2026-08-03';
-export const CAS_START_MINUTE = 15 * 60 + 15;
-export const CAS_END_MINUTE = 15 * 60 + 35;
+const CAS_EFFECTIVE_DATE = '2026-08-03';
 const LEGACY_MARKET_CLOSE_MINUTE = 15 * 60 + 30;
-export const DERIVATIVES_CLOSE_MINUTE = 15 * 60 + 40;
-export const MARKET_CLOSE_MINUTE = DERIVATIVES_CLOSE_MINUTE;
-
-export type MarketPhase =
-  | 'closed'
-  | 'pre-open'
-  | 'continuous'
-  | 'closing-auction'
-  | 'derivatives-close';
+const DERIVATIVES_CLOSE_MINUTE = 15 * 60 + 40;
 /**
  * India Standard Time is UTC+05:30 all year: no daylight saving since 1945.
  * So a market date and clock are plain arithmetic on the epoch, exactly what
@@ -139,7 +129,7 @@ function isMarketHoliday(dateKey: string): boolean {
 /**
  * Returns the date `daysBack` trading days ago, skipping weekends and holidays.
  */
-export function getPreviousTradingDay(daysBack: number, fromDate: Date = new Date()): Date {
+function getPreviousTradingDay(daysBack: number, fromDate: Date = new Date()): Date {
   let currentMs = fromDate.getTime();
   let daysCounted = 0;
   // Limit to avoid infinite loop just in case
@@ -222,30 +212,11 @@ export function filterLiveExpiries(expiries: string[], time: number | Date = Dat
 }
 
 /**
- * A trader-facing session phase for the option chain. CAS phases only exist
- * from their regulatory effective date; older sessions retain the 15:30 close.
- */
-export function getMarketPhase(time: number | Date): MarketPhase {
-  const parts = marketParts(time);
-  if (!isTradingDay(time)) return 'closed';
-  if (parts.minuteOfDay < MARKET_OPEN_MINUTE) return 'pre-open';
-
-  const casApplies = parts.dateKey >= CAS_EFFECTIVE_DATE;
-  if (!casApplies) {
-    return parts.minuteOfDay <= LEGACY_MARKET_CLOSE_MINUTE ? 'continuous' : 'closed';
-  }
-  if (parts.minuteOfDay < CAS_START_MINUTE) return 'continuous';
-  if (parts.minuteOfDay < CAS_END_MINUTE) return 'closing-auction';
-  if (parts.minuteOfDay <= DERIVATIVES_CLOSE_MINUTE) return 'derivatives-close';
-  return 'closed';
-}
-
-/**
  * Whether the given instant falls on an NSE trading day (weekday, non-holiday),
  * ignoring the time of day. Holiday-aware via NSE_HOLIDAYS (see caveat in
  * isMarketHoliday for post-2027 dates).
  */
-export function isTradingDay(time: number | Date): boolean {
+function isTradingDay(time: number | Date): boolean {
   const parts = marketParts(time);
   const isWeekend = parts.weekday === 0 || parts.weekday === 6;
   return !isWeekend && !NSE_HOLIDAYS.has(parts.dateKey);
@@ -270,79 +241,4 @@ export function getLatestTradingSessionDate(fromDate: Date = new Date()): string
     : parts.dateKey;
   if (Number.isFinite(minute)) latestSessionMemo = { minute, date };
   return date;
-}
-
-/**
- * Sessions remaining until an expiry, counted on the exchange calendar.
- *
- * ── Why this exists ────────────────────────────────────────────────────────
- *
- * Time to expiry is a CALENDAR quantity — an option decays over weekends — and
- * `fractionalYearsToExpiry` is rightly ACT/365. A realized-volatility window is
- * a TRADING quantity: the estimators slice daily bars, and a bar is a session.
- * The two are different clocks, and the volatility page was mixing them.
- *
- * It computed `dte = timeYears * 365`, a count of calendar days, and handed it
- * to `nearestHorizon`, whose horizons are trading-day windows. So a 7-day
- * option was matched against a 7-SESSION window spanning about 9.6 calendar
- * days — a 37% overshoot — and the card printed "against 7-day realized,
- * matched to 7 days to expiry", two different sevens in one sentence. The same
- * calendar figure positioned the implied mark on a trading-day axis, placing it
- * roughly 1.45x too far left, against a shorter and wider band than its own
- * tenor. That biases the reading toward "implied looks high", which is the very
- * conclusion the card exists to support, so the error is self-confirming.
- *
- * Counted, not approximated, because the approximation is what caused this:
- * the exchange calendar is the only thing that knows a Muhurat session trades
- * and a Thursday holiday does not.
- *
- * Returns a fractional count: the part of today still to come is worth the
- * fraction of the session that remains, so the figure moves continuously
- * through the day rather than stepping at midnight.
- */
-export function tradingDaysUntil(expiry: string | number | Date, asOf: number | Date = Date.now()): number | null {
-  const asOfMs = typeof asOf === 'number' ? asOf : asOf.getTime();
-  const endMs = typeof expiry === 'string'
-    ? new Date(`${expiry}T00:00:00+05:30`).getTime()
-    : typeof expiry === 'number' ? expiry : expiry.getTime();
-  if (!Number.isFinite(asOfMs) || !Number.isFinite(endMs)) return null;
-
-  const expiryKey = marketParts(endMs).dateKey;
-  const startParts = marketParts(asOfMs);
-  if (startParts.dateKey > expiryKey) return 0;
-
-  // Today contributes the unspent fraction of its own session.
-  let sessions = 0;
-  if (isTradingDay(asOfMs)) sessions += Math.max(0, 1 - marketSessionProgress(asOfMs));
-
-  // Then every whole session strictly after today, up to and including expiry.
-  // Bounded rather than open-ended: a malformed expiry must not spin.
-  const DAY_MS = 86_400_000;
-  const MAX_LOOKAHEAD_DAYS = 400;
-  for (let i = 1; i <= MAX_LOOKAHEAD_DAYS; i += 1) {
-    const cursor = asOfMs + i * DAY_MS;
-    const parts = marketParts(cursor);
-    if (parts.dateKey > expiryKey) break;
-    if (isTradingDay(cursor)) sessions += 1;
-  }
-  return sessions;
-}
-
-export function marketSessionProgress(time: number | Date): number {
-  const minute = marketParts(time).minuteOfDay;
-  const closeMinute = marketCloseMinuteFor(time);
-  const clamped = Math.min(closeMinute, Math.max(MARKET_OPEN_MINUTE, minute));
-  return (clamped - MARKET_OPEN_MINUTE) / (closeMinute - MARKET_OPEN_MINUTE);
-}
-
-const MARKET_CLOCK_FORMAT = new Intl.DateTimeFormat('en-IN', {
-  timeZone: MARKET_TIME_ZONE,
-  hour: 'numeric',
-  minute: '2-digit',
-  hour12: true,
-});
-
-export function formatMarketClockTime(time: number | Date): string {
-  const formatted = MARKET_CLOCK_FORMAT.format(typeof time === 'number' ? new Date(time) : time);
-  return formatted.replace(/\s?(am|pm)$/i, match => ` ${match.trim().toUpperCase()}`);
 }
