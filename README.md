@@ -24,6 +24,17 @@ A free, publicly available, source-available, noncommercial, educational, and lo
 - Modern web browser (Microsoft Edge, Chrome, Firefox, or Safari)
 - Verified live on **Windows (`win32 x64`)**; POSIX scripts (`install.sh` / `start.sh`) target **macOS and Linux** (not yet live-executed on macOS/Linux hosts in this release).
 
+### Get the source
+
+Open [MarketFlow on GitHub](https://github.com/satyearth/marketflow), choose **Code → Download ZIP**, and extract the ZIP. Alternatively, clone the repository with Git.
+
+```sh
+git clone https://github.com/satyearth/marketflow.git
+cd marketflow
+```
+
+Run the installer from the project folder using the instructions for your operating system.
+
 ### Windows
 1. Double-click **`install.bat`** once to install dependencies (`npm ci`) and build MarketFlow.
 2. Double-click **`start.bat`** anytime to start the local server and open MarketFlow in your browser (`http://127.0.0.1:8787/`).
@@ -46,9 +57,9 @@ Stop the local server anytime by pressing `Ctrl+C` or closing the launcher termi
 
 ## Install With AI
 
-Copy and paste the prompt below into any AI coding assistant (Codex, Antigravity, Cursor, Claude Code, VS Code Copilot, or Gemini CLI) after replacing `<REPOSITORY_URL>`:
+Copy this prompt into your AI coding assistant.
 
-> Clone MarketFlow from `<REPOSITORY_URL>` into a suitable local folder. Read `README.md` and `AGENTS.md`. Detect my operating system, verify prerequisites, run the appropriate installation script, build the application, and start the local launcher. Open MarketFlow in my browser and explain how to select Demo Mode or connect my own compatible API. Do not request my API credentials in chat. Do not modify the application source code unless necessary to resolve a verified installation problem. Do not install system-level software without my permission.
+> Clone MarketFlow from https://github.com/satyearth/marketflow into a suitable local folder. Read `README.md` and `AGENTS.md`. Detect my operating system, verify prerequisites, run the appropriate installation script, build the application, and start the local launcher. Open MarketFlow in my browser and explain how to select Demo Mode or connect my own compatible API. Do not request my API credentials in chat. Do not modify the application source code unless necessary to resolve a verified installation problem. Do not install system-level software without my permission.
 
 *Important: Never paste broker API keys or access tokens into any AI chat. Enter them only inside MarketFlow's local browser setup form at `http://127.0.0.1:8787/setup`.*
 
@@ -123,4 +134,3 @@ MarketFlow is an analytical and educational market-data visualizer. Indicators s
 - **macOS & Linux (`install.sh` / `start.sh`):** POSIX `sh` syntax with LF line endings inspected statically; not live-tested on physical macOS/Linux hosts in this environment.
 - **Demo & Synthetic Fixtures:** `demo` mode (`server/checkProvider.mjs`), `recorded` (`tests/server/recorded.test.ts` synthetic replay fixtures), and `archive` (`tests/server/archive.test.ts` synthetic Bhavcopy fixtures) all pass contract checks without redistributing proprietary exchange datasets.
 - **Upstox & Custom HTTP Adapters:** Verified against mocked API contracts and SSRF/security test suites; live `upstox` execution requires a user-supplied `UPSTOX_ACCESS_TOKEN`.
-- **Publishing Note:** No upstream git remote change, push, GitHub release, or deployment has been performed in this repository yet.
