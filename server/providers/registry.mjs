@@ -206,7 +206,3 @@ export const BROKER_EVALUATION = [
     customHttpBridgePossible: true,
   },
 ];
-
-export function getProviderSpec(id) {
-  return PROVIDER_SPECS.find(p => p.id === id) ?? null;
-}

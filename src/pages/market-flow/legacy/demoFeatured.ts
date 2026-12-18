@@ -84,17 +84,6 @@ export function demoStock(stock: FlowStock, side: 'bullish' | 'bearish'): FlowSt
   };
 }
 
-/** Up to `count` demo cards from the side's real leaders, in rank order. */
-export function demoFeatured(list: readonly FlowStock[], side: 'bullish' | 'bearish', count: number): FlowStock[] {
-  const out: FlowStock[] = [];
-  for (const stock of list) {
-    if (out.length >= count) break;
-    const demo = demoStock(stock, side);
-    if (demo) out.push(demo);
-  }
-  return out;
-}
-
 /**
  * Honest partial-data leaders for the featured slots while futures are still
  * loading: keeps real spot, option levels, and available checks without

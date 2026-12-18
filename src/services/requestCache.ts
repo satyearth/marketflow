@@ -135,8 +135,3 @@ export async function sharedFetch(
 export function clearSharedFetch(): void {
   entries.clear();
 }
-
-/** How many URLs are in flight or still inside their reuse window. */
-export function sharedFetchSize(): number {
-  return entries.size;
-}
