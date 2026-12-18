@@ -47,7 +47,7 @@ const round2 = value => Math.round(value * 100) / 100;
 
 const openOf = session => Date.parse(`${session}T09:15:00+05:30`);
 
-export function demoNow(real = Date.now()) {
+function demoNow(real = Date.now()) {
   if (isMarketSessionTime(real)) return real;
   const session = getLatestTradingSessionDate(new Date(real));
   const loop = (SESSION_MINUTES - REPLAY_FROM) * MINUTE;
@@ -133,10 +133,10 @@ function basePrice(u) {
   return Math.exp(Math.log(80) + r * (Math.log(6000) - Math.log(80)));
 }
 
-const sessions = new Map();
+const identity = u => u.exch + ':' + u.symbol;
 
 /** Each underlying's minute path for a session: prevClose and 376 prices (09:15 … 15:30). */
-function sessionOf(session, universe) {
+function sessionOf(sessions, session, universe) {
   let held = sessions.get(session);
   if (held) return held;
   if (sessions.size > 4) sessions.clear();
@@ -165,7 +165,7 @@ function sessionOf(session, universe) {
     const oiMove = (agrees ? 1 : -1) * (0.02 + random() * 0.1);
     // Near-month open interest at the previous close, in lots.
     const oiLots = index ? 60_000 + random() * 140_000 : 2_000 + random() * 9_000;
-    held.set(u.symbol, { u, prevClose, path, oiMove, oiLots });
+    held.set(identity(u), { u, prevClose, path, oiMove, oiLots });
   }
   sessions.set(session, held);
   return held;
@@ -204,7 +204,7 @@ function stepOf(u, price) {
 // ── The provider ───────────────────────────────────────────────────────────
 
 export function createDemoProvider(universe) {
-  const bySymbol = new Map(universe.map(u => [u.symbol, u]));
+  const sessions = new Map();
   return {
     id: 'demo',
     label: 'Demo market',
@@ -218,7 +218,7 @@ export function createDemoProvider(universe) {
         const weekly = ['NIFTY', 'SENSEX'].includes(u.symbol) ? weeklies(today, 4, weekday) : [];
         return [...new Set([...weekly, ...monthlies(today, 3, weekday)])].sort();
       }
-      return monthlies(today, 3);
+      return monthlies(today, 3, u.exch === 'BSE' ? 4 : 2);
     },
 
     async instruments() {
@@ -234,7 +234,7 @@ export function createDemoProvider(universe) {
     async optionChain(u, expiry) {
       const now = demoNow();
       const session = getLatestTradingSessionDate(new Date(now));
-      const day = sessionOf(session, universe).get(u.symbol) ?? sessionOf(session, [...universe, u]).get(u.symbol);
+      const day = sessionOf(sessions, session, universe).get(identity(u));
       const spot = day.path[minuteIndex(session, now)];
       const random = seeded(`chain|${session}|${u.symbol}|${expiry}`);
       const step = stepOf(u, day.prevClose);
@@ -275,15 +275,15 @@ export function createDemoProvider(universe) {
 
     async futures(u, session) {
       const now = demoNow();
-      const day = sessionOf(session, universe).get(u.symbol) ?? sessionOf(session, [...universe, bySymbol.get(u.symbol) ?? u]).get(u.symbol);
+      const day = sessionOf(sessions, session, universe).get(identity(u));
       const open = openOf(session);
       // Candles that have closed by now: the one starting at 09:15 closes at 09:16.
       const closed = now >= open + SESSION_MINUTES * MINUTE ? SESSION_MINUTES : minuteIndex(session, now);
-      const months = monthlies(session, 3, u.exch === 'BSE' ? 4 : 2).slice(0, 2);
+      const months = monthlies(session, 3, u.exch === 'BSE' ? 4 : 2);
       return months.map((date, m) => {
         const days = Math.max(0, (dayMs(date) - dayMs(session)) / 86_400_000);
         const basis = 1 + 0.0004 + days * 0.00022;
-        const prevOi = Math.round(day.oiLots * (m === 0 ? 1 : 0.18)) * day.u.lot;
+        const prevOi = Math.round(day.oiLots * (m === 0 ? 1 : m === 1 ? 0.18 : 0.04)) * day.u.lot;
         const candles = [];
         for (let i = 0; i < closed; i++) {
           const t = (i + 1) / SESSION_MINUTES;

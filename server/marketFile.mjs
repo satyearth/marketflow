@@ -14,17 +14,19 @@ const finite = value => typeof value === 'number' && Number.isFinite(value);
 const num = value => (finite(value) ? value : 0);
 const orNull = value => (finite(value) ? value : null);
 const positiveOrNull = value => (finite(value) && value > 0 ? value : null);
+const quantity = v => finite(v) && v >= 0 ? v : null;
+const price = v => quantity(v) == null ? null : round2(v);
 const round2 = value => Math.round(value * 100) / 100;
 
 /** One side of one strike as a row, or null when it has neither OI nor volume (unless kept idle). */
-export function legRow(strike, side, leg, keepIdle = false) {
-  const oi = num(leg.oi);
-  const volume = num(leg.volume);
+function legRow(strike, side, leg, keepIdle = false) {
+  const oi = quantity(leg.oi);
+  const volume = quantity(leg.volume);
   if (!keepIdle && !(oi > 0) && !(volume > 0)) return null;
   return [
-    strike, side, round2(num(leg.ltp)), positiveOrNull(leg.prevClose), oi, orNull(leg.prevOi), volume, orNull(leg.prevVolume),
-    round2(num(leg.avgPrice) || num(leg.ltp)), finite(leg.iv) ? round2(leg.iv) : null, round2(num(leg.bid)), round2(num(leg.ask)),
-    num(leg.bidQty), num(leg.askQty), positiveOrNull(leg.dayHigh), positiveOrNull(leg.dayLow), orNull(leg.lastTradeAt), orNull(leg.delta),
+    strike, side, price(leg.ltp), positiveOrNull(leg.prevClose), oi, quantity(leg.prevOi), volume, quantity(leg.prevVolume),
+    leg.avgPriceEstimated ? null : price(leg.avgPrice), price(leg.iv), price(leg.bid), price(leg.ask),
+    quantity(leg.bidQty), quantity(leg.askQty), positiveOrNull(leg.dayHigh), positiveOrNull(leg.dayLow), orNull(leg.lastTradeAt), orNull(leg.delta),
   ];
 }
 
@@ -55,6 +57,7 @@ export function encodeSeries(underlying, chain, readAt) {
   const atm = positiveOrNull(chain.atm) ?? (ladder.length ? ladder.reduce((best, k) => (Math.abs(k - spot) < Math.abs(best - spot) ? k : best)) : null);
   return {
     s: underlying.symbol,
+    x: underlying.exch,
     k: underlying.kind === 'index' ? 'index' : 'stock',
     e: chain.expiry,
     lot: underlying.lot,
@@ -71,6 +74,6 @@ export function encodeSeries(underlying, chain, readAt) {
 }
 
 /** The whole file: every series read this tick, the stored minutes, and each symbol's live expiries. */
-export function marketFile({ at, date, series, minutes, ladders }) {
-  return { schema: 1, t: Math.round(at), date, series, minutes, ladders };
+export function marketFile({ at, date, series, minutes, ladders, sessionClose }) {
+  return { schema: 1, t: Math.round(at), date, sessionClose, series, minutes, ladders };
 }

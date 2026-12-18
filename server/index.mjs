@@ -53,7 +53,7 @@ function sanitizeFieldMap(raw) {
 }
 import { createProvider, PROVIDERS } from './providers/index.mjs';
 import { parseSafeHeaders, validateHttpBaseUrl, validateHttpPath } from './providers/http.mjs';
-import { filterLiveExpiries, getLatestTradingSessionDate, isMarketSessionTime, marketParts } from '../src/domain/marketSession.ts';
+import { filterLiveExpiries, getLatestTradingSessionDate, isMarketSessionTime, marketParts, marketSessionBounds } from '../src/domain/marketSession.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKERS = 8;
@@ -164,16 +164,28 @@ export function createOrderFlowServer(options = {}) {
     .filter(u => u && typeof u.symbol === 'string' && u.lot > 0)
     .map(u => ({ ...u, supported: true, hasOptions: true, hasFutures: true, source: 'catalogue' }));
   let universe = [...fallbackUniverse];
-  let bySymbol = new Map(universe.map(u => [u.symbol, u]));
+  // Preserve unqualified identifiers for old clients only while unambiguous.
+  function indexSymbols(list) {
+    const index = new Map();
+    for (const u of list) index.set(u.symbol, index.has(u.symbol) ? null : u);
+    return index;
+  }
+  let bySymbol = indexSymbols(universe);
+  const clientSymbol = u => bySymbol.get(u.symbol) ? u.symbol : u.exch + ':' + u.symbol;
+  const encode = (u, chain, at) => encodeSeries({ ...u, symbol: clientSymbol(u) }, chain, at);
   let byKey = new Map(universe.map(u => [`${u.exch}:${u.symbol}`, u]));
   let dynamicInstruments = false;
   const findUnderlying = (symbol, exch = '') => {
     const cleanExch = typeof exch === 'string' ? exch.trim().toUpperCase() : '';
+    if (symbol.includes(':')) {
+      const exact = byKey.get(symbol);
+      return !cleanExch || exact?.exch === cleanExch ? exact : undefined;
+    }
     if (cleanExch) {
       const exact = byKey.get(`${cleanExch}:${symbol}`);
       return exact;
     }
-    return universe.filter(u => u.symbol === symbol).length === 1 ? bySymbol.get(symbol) : undefined;
+    return bySymbol.get(symbol);
   };
   const configStore = options.configStore ?? createConfigStore(DATA_DIR);
   const flagged = options.provider ? undefined : ['recorded', 'archive'].find(id => process.argv.includes(`--${id}`));
@@ -246,7 +258,7 @@ export function createOrderFlowServer(options = {}) {
   }
 
   async function build() {
-    if (!state.configured || state.building) return;
+    if (!state.configured || !state.ready || state.building) return;
     const epoch = buildEpoch;
     const activeProvider = provider;
     state.building = true;
@@ -275,9 +287,13 @@ export function createOrderFlowServer(options = {}) {
           ladders[ladderKey] = live;
           if (!live[0]) continue;
           const chain = await activeProvider.optionChain(u, live[0]);
-          const encoded = encodeSeries(u, { ...chain, expiry: chain.expiry || live[0] }, now());
-          if (encoded) series.push(encoded); else failed.push(u.symbol);
+          const encoded = encode(u, { ...chain, expiry: chain.expiry || live[0] }, now());
+          if (encoded && encoded.ks.length) series.push(encoded); else failed.push(u.symbol);
         } catch (error) {
+          if (epoch !== buildEpoch) return;
+          if (['token_expired', 'invalid_credentials', 'rate_limited'].includes(classifyProviderError(error))) {
+            cursor = activeUniverse.length;
+          }
           failed.push(u.symbol);
           firstError ??= redactErrorText(error, currentConfig.secrets);
         }
@@ -288,11 +304,13 @@ export function createOrderFlowServer(options = {}) {
       if (epoch !== buildEpoch) return;
       if (!series.length) throw new Error(firstError ? `No underlying answered: ${firstError}` : 'No underlying answered.');
       const at = now();
+      const sessionClose = !activeProvider.alwaysLive
+        ? marketSessionBounds(Date.parse(session + 'T12:00:00+05:30')).close : undefined;
       const sorted = series.sort((a, b) => a.s.localeCompare(b.s));
       const minutes = isMarketSessionTime(at)
-        ? storeMinute(session, at, JSON.stringify(marketFile({ at, date: session, series: sorted, minutes: [], ladders })))
+        ? storeMinute(session, at, JSON.stringify(marketFile({ at, date: session, sessionClose, series: sorted, minutes: [], ladders })))
         : readMinutes(session);
-      const file = marketFile({ at, date: session, series: sorted, minutes, ladders });
+      const file = marketFile({ at, date: session, sessionClose, series: sorted, minutes, ladders });
       state.latest = file;
       state.latestJson = JSON.stringify(file);
       fs.mkdirSync(scanDir(), { recursive: true });
@@ -338,7 +356,7 @@ export function createOrderFlowServer(options = {}) {
             }));
           if (valid.length > 0) {
             universe = valid;
-            bySymbol = new Map(universe.map(u => [u.symbol, u]));
+            bySymbol = indexSymbols(universe);
             byKey = new Map(universe.map(u => [`${u.exch}:${u.symbol}`, u]));
             dynamicInstruments = true;
             return;
@@ -350,7 +368,7 @@ export function createOrderFlowServer(options = {}) {
       }
     }
     universe = [...fallbackUniverse];
-    bySymbol = new Map(universe.map(u => [u.symbol, u]));
+    bySymbol = indexSymbols(universe);
     byKey = new Map(universe.map(u => [`${u.exch}:${u.symbol}`, u]));
     dynamicInstruments = false;
   }
@@ -372,6 +390,10 @@ export function createOrderFlowServer(options = {}) {
     state.lastError = null;
     state.errorCode = null;
 
+    universe = [...fallbackUniverse];
+    bySymbol = indexSymbols(universe);
+    byKey = new Map(universe.map(u => [u.exch + ':' + u.symbol, u]));
+    dynamicInstruments = false;
     if (!state.configured) return;
     provider = createProvider(fallbackUniverse, cfg.providerId, providerEnvFromConfig(cfg, env));
     try {
@@ -440,7 +462,7 @@ export function createOrderFlowServer(options = {}) {
   const futuresCache = new Map();
   async function futuresFor(symbol, session, exch = '') {
     const u = findUnderlying(symbol, exch);
-    const key = `${u?.exch ?? (exch || 'ANY')}|${symbol}|${session}`;
+    const key = `${u.exch}|${u.symbol}|${session}`;
     const held = futuresCache.get(key);
     const live = provider.alwaysLive || isMarketSessionTime(Date.now());
     if (held && (!live || Date.now() - held.at < FUTURES_KEEP_MS)) return held.value;
@@ -472,17 +494,17 @@ export function createOrderFlowServer(options = {}) {
     if (!liveExpiries.length) return { symbol, session, expiries: [], expiry: null, series: null };
     if (requestedExpiry && !liveExpiries.includes(requestedExpiry)) return { symbol, session, expiries: liveExpiries, expiry: null, series: null };
     const expiry = requestedExpiry || liveExpiries[0];
-    const key = `${u.exch}|${symbol}|${expiry}`;
+    const key = `${u.exch}|${u.symbol}|${expiry}`;
     const held = chainCache.get(key);
     const live = provider.alwaysLive || isMarketSessionTime(Date.now());
     if (held && (!live || Date.now() - held.at < CHAIN_KEEP_MS)) return held.value;
-    const value = provider.optionChain(u, expiry).then(chain => ({
-      symbol,
-      session,
-      expiries: liveExpiries,
-      expiry,
-      series: encodeSeries(u, { ...chain, expiry: chain.expiry || expiry }, now()),
-    }));
+    const value = provider.optionChain(u, expiry).then(chain => {
+      if (chain.expiry && chain.expiry !== expiry) throw new Error('Requested expiry not available from this feed.');
+      return {
+        symbol, session, expiries: liveExpiries, expiry,
+        series: encode(u, { ...chain, expiry }, now()),
+      };
+    });
     chainCache.set(key, { at: Date.now(), value });
     value.catch(() => { if (chainCache.get(key)?.value === value) chainCache.delete(key); });
     if (chainCache.size > 500) chainCache.delete(chainCache.keys().next().value);
@@ -597,6 +619,7 @@ export function createOrderFlowServer(options = {}) {
             }
           } catch (e) { return send(res, 400, { error: e.message }); }
         }
+        if (currentConfig.unreadable) return send(res, 409, { error: 'Cannot read saved credentials. Restore the matching configuration and key, or delete the damaged configuration first.' });
         const saved = configStore.save({
           configured: body.configured === false ? false : true,
           providerId,
@@ -661,7 +684,7 @@ export function createOrderFlowServer(options = {}) {
         dynamic: dynamicInstruments,
         total: universe.length,
         supported,
-        instruments: universe,
+        instruments: universe.map(u => ({ ...u, symbol: clientSymbol(u) })),
       });
     }
 
@@ -673,6 +696,7 @@ export function createOrderFlowServer(options = {}) {
       const hasMarketOi = state.latest?.series?.some(s => (s.r ?? []).some(row => Number(row[4]) > 0)) ?? null;
       const hasVendorDelta = state.latest?.series?.some(s => (s.r ?? []).some(row => row[17] != null)) ?? null;
       return send(res, 200, {
+        ...(options.instanceId ? { instanceId: options.instanceId, pid: process.pid } : {}),
         configured: state.configured,
         connectionState: connectionState(),
         provider: state.configured ? {
@@ -715,7 +739,7 @@ export function createOrderFlowServer(options = {}) {
 
     if (p === '/api/market') {
       if (!state.configured) return send(res, 503, { error: 'No API or data provider is configured yet.' }, 'application/json', { 'Retry-After': '5' });
-      if (!state.latestJson) return send(res, 503, { error: state.lastError?.message ?? 'The first market file is still being built.' }, 'application/json', { 'Retry-After': '5' });
+      if (!state.ready || state.errorCode || !state.latestJson) return send(res, 503, { error: state.lastError?.message ?? 'The first market file is still being built.' }, 'application/json', { 'Retry-After': '5' });
       return send(res, 200, state.latestJson);
     }
     if ((!state.configured || !state.ready) && /^\/api\/(?:market\/|futures(?:\/|$)|chain\/)/.test(p)) {
@@ -733,7 +757,7 @@ export function createOrderFlowServer(options = {}) {
       const exchParam = url.searchParams.get('exch') ?? '';
       if (session !== current) return send(res, 400, { error: `Only the current session (${current}) is served.` });
       const rawList = (url.searchParams.get('symbols') ?? '').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
-      const unique = [...new Set(rawList)].filter(s => /^[A-Z0-9&._-]{1,40}$/.test(s));
+      const unique = [...new Set(rawList)].filter(s => /^(?:(?:NSE|BSE):)?[A-Z0-9&._-]{1,40}$/.test(s));
       if (!unique.length || unique.length > 25) return send(res, 400, { error: 'Provide 1 to 25 symbols.' });
       const results = {};
       const failed = [];
@@ -751,7 +775,7 @@ export function createOrderFlowServer(options = {}) {
       return send(res, 200, { session, results, failed });
     }
 
-    const chainMatch = p.match(/^\/api\/chain\/([A-Za-z0-9&._-]{1,40})$/);
+    const chainMatch = p.match(/^\/api\/chain\/((?:(?:NSE|BSE):)?[A-Za-z0-9&._-]{1,40})$/);
     if (chainMatch) {
       if (!state.configured) return send(res, 503, { error: 'No API or data provider is configured yet.' }, 'application/json', { 'Retry-After': '5' });
       const symbol = chainMatch[1].toUpperCase();
@@ -771,7 +795,7 @@ export function createOrderFlowServer(options = {}) {
       }
     }
 
-    const futures = p.match(/^\/api\/futures\/([A-Za-z0-9&._-]{1,40})$/);
+    const futures = p.match(/^\/api\/futures\/((?:(?:NSE|BSE):)?[A-Za-z0-9&._-]{1,40})$/);
     if (futures) {
       const symbol = futures[1].toUpperCase();
       const current = getLatestTradingSessionDate(new Date(now()));
@@ -808,6 +832,8 @@ export function createOrderFlowServer(options = {}) {
       });
       if (!result.ok) {
         if (result.status === 'bad_symbol') return send(res, 400, { error: 'Invalid logo symbol.' });
+        // SymbolMark can render its own monogram when optional artwork is absent.
+        if (url.searchParams.get('fallback') === 'monogram') return send(res, 204, '', 'text/plain');
         return send(res, 404, { error: 'Logo unavailable.', status: result.status });
       }
       const extraHeaders = {
@@ -846,8 +872,10 @@ export function createOrderFlowServer(options = {}) {
     state,
     build,
     start() {
-      return new Promise(resolve => {
+      return new Promise((resolve, reject) => {
+        server.once('error', reject);
         server.listen(PORT, HOST, async () => {
+          server.off('error', reject);
           const addr = server.address();
           const boundPort = typeof addr === 'object' && addr ? addr.port : PORT;
           log(`MarketFlow on http://${HOST.includes(':') ? `[${HOST}]` : HOST}:${boundPort} · ${state.configured ? `provider: ${provider.label} (${provider.id})` : 'not configured (awaiting setup)'} · ${universe.length} underlyings${AUTH ? ' · password on' : ''}`);

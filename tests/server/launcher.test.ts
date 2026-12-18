@@ -71,6 +71,27 @@ describe('Phase 2: Installer & Local Launcher', () => {
     expect(readLock(path.join(tmpDir, '.launcher.lock'))).toBeNull();
   });
 
+  it('only honors a stop request for this launcher instance and releases its port', async () => {
+    const port = await findAvailablePort(18930);
+    const started = await launchOrderFlow({
+      port, dataDir: tmpDir, noBrowser: true, skipBuildCheck: true,
+      serverOptions: { env: {}, log: () => {} },
+    });
+    const file = path.join(tmpDir, '.launcher.lock');
+    try {
+      const lock = readLock(file);
+      expect(lock.instanceId).toBeTruthy();
+      writeLock(file, { ...lock, stopRequested: 'other-instance' });
+      await new Promise(resolve => setTimeout(resolve, 650));
+      expect((await probeOrderFlow(port))?.instanceId).toBe(lock.instanceId);
+      writeLock(file, { ...lock, stopRequested: lock.instanceId });
+      await expect.poll(() => readLock(file), { timeout: 4000 }).toBeNull();
+      expect(await isPortFree(port)).toBe(true);
+    } finally {
+      await started.stop?.();
+    }
+  });
+
   it('recovers automatically from a stale lockfile left by a dead PID', async () => {
     const staleDir = fs.mkdtempSync(path.join(os.tmpdir(), 'of-stale-'));
     try {

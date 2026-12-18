@@ -10,13 +10,13 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createOrderFlowServer } from '../server/index.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_DATA_DIR = path.join(ROOT, 'server', 'data');
 const HOST = '127.0.0.1';
 
 export function isPortFree(port, host = HOST) {
@@ -41,6 +41,7 @@ export async function probeOrderFlow(port, host = HOST) {
   try {
     const res = await fetch(`http://${host}:${port}/api/status`, {
       signal: AbortSignal.timeout(1500),
+      redirect: 'error',
     });
     if (!res.ok) return null;
     const json = await res.json();
@@ -92,16 +93,24 @@ export async function launchOrderFlow(options = {}) {
   const preferredPort = Number(options.port ?? process.env.PORT) || 8787;
   const noBrowser = Boolean(options.noBrowser || process.env.CI);
   const restart = Boolean(options.restart);
+  if (!Number.isInteger(preferredPort) || preferredPort < 1 || preferredPort > 65535) throw new Error('Invalid localhost port.');
 
   // Handle --restart by stopping an existing launcher instance
   const existingLock = readLock(lockFile);
   if (restart && existingLock && isPidAlive(existingLock.pid) && existingLock.pid !== process.pid) {
+    // A PID may have been recycled after a crash. Match this launcher's random
+    // instance id and PID against the currently listening process before restart.
+    const status = await probeOrderFlow(existingLock.port);
+    if (!existingLock.instanceId || status?.instanceId !== existingLock.instanceId || status.pid !== existingLock.pid) {
+      throw new Error('Cannot verify the running MarketFlow instance. Stop it in its own terminal before restarting.');
+    }
     console.log(`Stopping previous MarketFlow instance (PID ${existingLock.pid})...`);
-    try { process.kill(existingLock.pid, 'SIGTERM'); } catch { /* ignore */ }
-    for (let i = 0; i < 20 && isPidAlive(existingLock.pid); i++) {
+    // SIGTERM forcibly terminates Node on Windows. Ask the verified owner to close its server.
+    writeLock(lockFile, { ...existingLock, stopRequested: existingLock.instanceId });
+    for (let i = 0; i < 50 && isPidAlive(existingLock.pid); i++) {
       await new Promise(r => setTimeout(r, 150));
     }
-    removeLock(lockFile);
+    if (isPidAlive(existingLock.pid)) throw new Error('Previous launcher did not stop. Close its terminal before restarting.');
   }
 
   // Duplicate instance check (automatically cleans up stale lockfiles from crashed processes)
@@ -141,7 +150,9 @@ export async function launchOrderFlow(options = {}) {
     if (res.status !== 0) throw new Error('Production build failed.');
   }
 
+  const instanceId = randomUUID();
   const app = createOrderFlowServer({
+    instanceId,
     port,
     host: HOST,
     dataDir,
@@ -150,7 +161,7 @@ export async function launchOrderFlow(options = {}) {
 
   const boundPort = await app.start();
   const url = `http://${HOST}:${boundPort}/`;
-  writeLock(lockFile, { pid: process.pid, port: boundPort, url });
+  writeLock(lockFile, { instanceId, pid: process.pid, port: boundPort, url });
 
   // Wait briefly for /api/status readiness
   for (let i = 0; i < 30; i++) {
@@ -162,10 +173,21 @@ export async function launchOrderFlow(options = {}) {
   console.log('Press Ctrl+C to stop MarketFlow.');
   if (!noBrowser) openBrowser(url);
 
-  const stop = async () => {
-    removeLock(lockFile);
-    await app.close();
+  let stopping;
+  const stop = () => {
+    stopping ??= (async () => {
+      fs.unwatchFile(lockFile, checkStop);
+      await app.close();
+      if (readLock(lockFile)?.instanceId === instanceId) removeLock(lockFile);
+    })();
+    return stopping;
   };
+  function checkStop() {
+    const lock = readLock(lockFile);
+    if (lock?.instanceId === instanceId && lock.stopRequested === instanceId) void stop();
+  }
+  fs.watchFile(lockFile, { interval: 500, persistent: false }, checkStop);
+  checkStop();
 
   return { alreadyRunning: false, port: boundPort, url, app, stop };
 }
@@ -177,19 +199,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const noBrowser = args.includes('--no-browser');
   const restart = args.includes('--restart');
 
-  launchOrderFlow({ port, noBrowser, restart, dataDir: DEFAULT_DATA_DIR })
+  launchOrderFlow({ port, noBrowser, restart })
     .then(res => {
-      if (res.alreadyRunning) process.exit(0);
+      if (res.alreadyRunning) return;
       const shutdown = async () => {
         console.log('\nStopping MarketFlow...');
         await res.stop();
-        process.exit(0);
       };
       process.on('SIGINT', shutdown);
       process.on('SIGTERM', shutdown);
     })
     .catch(err => {
       console.error(`Failed to launch MarketFlow: ${err?.message || err}`);
-      process.exit(1);
+      process.exitCode = 1;
     });
 }

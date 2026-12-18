@@ -22,7 +22,7 @@
  *      it. See examples/http-map.example.mjs. No provider code to write.
  *
  * Either way the answers are normalised and checked: ISO dates and epoch
- * seconds become epoch milliseconds, missing option fields become null or 0,
+ * seconds become epoch milliseconds, missing option fields remain unavailable,
  * candles are sorted ascending, `{ data: … }` / `{ result: … }` wrappers are
  * unwrapped. Run
  * `MF_PROVIDER=http npm run check:provider` to see what still needs fixing.
@@ -43,8 +43,8 @@ export function fillTemplate(template, values) {
 
 /** Epoch ms from epoch ms, epoch seconds or an ISO string. */
 export function toMs(value) {
-  if (value == null || value === '') return null;
-  if (typeof value === 'number') return value < 1e11 ? value * 1000 : value;
+  if (value == null || !['number', 'string'].includes(typeof value) || !String(value).trim()) return null;
+  if (typeof value === 'number') return value > 0 && value <= 8.64e15 ? (value < 1e11 ? value * 1000 : value) : null;
   const n = Number(value);
   if (Number.isFinite(n)) return toMs(n);
   const ms = Date.parse(value);
@@ -52,14 +52,14 @@ export function toMs(value) {
 }
 
 const numOr = (value, fallback) => {
-  const n = typeof value === 'string' ? Number(value) : value;
+  const n = typeof value === 'string' && value.trim() ? Number(value) : value;
   return typeof n === 'number' && Number.isFinite(n) ? n : fallback;
 };
 
 const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** Safely read a shallow or dotted path without prototype traversal. */
-export function getPath(obj, dotPath) {
+function getPath(obj, dotPath) {
   if (!obj || typeof obj !== 'object' || typeof dotPath !== 'string' || !dotPath.trim()) return undefined;
   let cur = obj;
   for (const part of dotPath.split('.')) {
@@ -95,7 +95,9 @@ const unwrap = (json, fieldMap = null) => {
 const isoDate = value => {
   if (typeof value !== 'string') return null;
   const m = value.match(/^(\d{4}-\d{2}-\d{2})/);
-  return m ? m[1] : null;
+  if (!m) return null;
+  const ms = Date.parse(m[1]);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === m[1] ? m[1] : null;
 };
 
 export function normaliseExpiries(json, fieldMap = null) {
@@ -107,20 +109,21 @@ export function normaliseExpiries(json, fieldMap = null) {
 
 function normaliseLeg(leg, fm = null) {
   if (!leg || typeof leg !== 'object') return undefined;
-  const ltp = numOr(pickField(leg, fm?.ltpKey, ['ltp', 'last_price', 'lastPrice', 'close']), 0);
+  const ltp = numOr(pickField(leg, fm?.ltpKey, ['ltp', 'last_price', 'lastPrice', 'close']), null);
   return {
     ltp,
     prevClose: numOr(pickField(leg, fm?.prevCloseKey, ['prevClose', 'prev_close', 'close_price']), null),
-    oi: numOr(pickField(leg, fm?.oiKey, ['oi', 'openInterest', 'open_interest']), 0),
+    oi: numOr(pickField(leg, fm?.oiKey, ['oi', 'openInterest', 'open_interest']), null),
     prevOi: numOr(pickField(leg, fm?.prevOiKey, ['prevOi', 'prev_oi']), null),
-    volume: numOr(pickField(leg, fm?.volumeKey, ['volume', 'vol']), 0),
+    volume: numOr(pickField(leg, fm?.volumeKey, ['volume', 'vol']), null),
     prevVolume: numOr(leg.prevVolume, null),
     avgPrice: numOr(leg.avgPrice ?? leg.average_price ?? leg.vwap, ltp),
+    avgPriceEstimated: (leg.avgPrice ?? leg.average_price ?? leg.vwap) == null,
     iv: numOr(pickField(leg, fm?.ivKey, ['iv', 'impliedVolatility']), null),
-    bid: numOr(leg.bid ?? leg.bidPrice ?? leg.bid_price, 0),
-    ask: numOr(leg.ask ?? leg.askPrice ?? leg.ask_price, 0),
-    bidQty: numOr(leg.bidQty ?? leg.bid_qty, 0),
-    askQty: numOr(leg.askQty ?? leg.ask_qty, 0),
+    bid: numOr(leg.bid ?? leg.bidPrice ?? leg.bid_price, null),
+    ask: numOr(leg.ask ?? leg.askPrice ?? leg.ask_price, null),
+    bidQty: numOr(leg.bidQty ?? leg.bid_qty, null),
+    askQty: numOr(leg.askQty ?? leg.ask_qty, null),
     dayHigh: numOr(leg.dayHigh ?? leg.high, null),
     dayLow: numOr(leg.dayLow ?? leg.low, null),
     lastTradeAt: toMs(leg.lastTradeAt),
@@ -137,11 +140,11 @@ export function normaliseChain(json, expiry, fieldMap = null) {
       call: normaliseLeg(pickField(row, fieldMap?.callKey, ['call', 'CE', 'ce']), fieldMap),
       put: normaliseLeg(pickField(row, fieldMap?.putKey, ['put', 'PE', 'pe']), fieldMap),
     }))
-    .filter(row => Number.isFinite(row.strike) && (row.call || row.put))
+    .filter(row => row.strike > 0 && Number.isFinite(row.strike) && (row.call || row.put))
     .sort((a, b) => a.strike - b.strike);
   return {
     expiry: isoDate(c.expiry) ?? expiry,
-    at: toMs(c.at) ?? Date.now(),
+    at: toMs(c.at),
     spot: numOr(pickField(c, fieldMap?.spotKey, ['spot', 'underlying_price', 'underlyingValue', 'ltp']), 0),
     prevClose: numOr(pickField(c, fieldMap?.prevCloseKey, ['prevClose', 'prev_close']), null),
     atm: numOr(c.atm, null),
@@ -153,17 +156,18 @@ export function normaliseFutures(json, fieldMap = null) {
   const list = unwrap(json, fieldMap);
   const customMonths = fieldMap?.futuresMonthsKey ? pickField(list, fieldMap.futuresMonthsKey, ['months']) : undefined;
   const raw = Array.isArray(customMonths) ? customMonths : Array.isArray(list) ? list : list?.months ?? [];
-  return raw
+  return (Array.isArray(raw) ? raw : []).filter(Boolean)
     .map(month => ({
       date: isoDate(pickField(month, fieldMap?.futuresDateKey, ['date', 'expiry'])),
       prevClose: numOr(month.prevClose ?? month.prev_close, null),
       prevOi: numOr(month.prevOi ?? month.prev_oi, null),
+      volume: numOr(month.volume, null),
       candles: (pickField(month, fieldMap?.candlesKey, ['candles']) ?? [])
-        .map(c => (Array.isArray(c)
+        .filter(Boolean).map(c => (Array.isArray(c)
           // [time, close, oi] or OHLC rows [time, open, high, low, close, volume, oi]
-          ? { at: toMs(c[0]), close: numOr(c.length >= 5 ? c[4] : c[1], NaN), oi: numOr(c.length >= 7 ? c[6] : c[2], 0) }
-          : { at: toMs(c.at ?? c.time ?? c.timestamp), close: numOr(c.close, NaN), oi: numOr(c.oi, 0) }))
-        .filter(c => c.at != null && Number.isFinite(c.close))
+          ? { at: toMs(c[0]), close: numOr(c.length >= 5 ? c[4] : c[1], NaN), oi: numOr(c.length === 3 ? c[2] : c[6], null) }
+          : { at: toMs(c.at ?? c.time ?? c.timestamp), close: numOr(c.close, NaN), oi: numOr(c.oi, null) }))
+        .filter(c => c.at != null && c.close > 0 && Number.isFinite(c.close) && c.oi != null && c.oi >= 0)
         .sort((a, b) => a.at - b.at),
     }))
     .filter(month => month.date)
@@ -207,10 +211,10 @@ export function parseSafeHeaders(rawHeaders) {
     const key = String(k).trim();
     const lower = key.toLowerCase();
     if (!key || FORBIDDEN_HEADER_NAMES.has(lower) || !HEADER_NAME_RE.test(key)) {
-      throw new Error(`Invalid or forbidden header name: ${key}`);
+      throw new Error('Invalid or forbidden header name.');
     }
     if (typeof v !== 'string' || /[\r\n\0]/.test(v)) {
-      throw new Error(`Invalid header value for ${key}`);
+      throw new Error('Invalid header value.');
     }
     safe[key] = v;
   }
@@ -304,7 +308,7 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
         const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
         const response = await fetcher(url, { headers, redirect: 'manual', ...(signal ? { signal } : {}) });
         if (response.status >= 300 && response.status < 400) {
-          throw new Error(`3xx redirect blocked on ${url.replace(base, '')} to protect API credentials.`);
+          throw new Error('3xx redirect blocked to protect API credentials.');
         }
         if (response.ok) {
           if (typeof response.text === 'function') {
@@ -312,7 +316,7 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
             try {
               return JSON.parse(rawText);
             } catch {
-              throw new Error(`Invalid JSON response from ${url.replace(base, '')}.`);
+              throw new Error('Invalid JSON response from the configured endpoint.');
             }
           }
           return response.json();
@@ -397,7 +401,9 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
 
     async optionChain(u, expiry) {
       const json = await get(paths.chain, u, { expiry });
-      return normaliseChain(map.optionChain ? map.optionChain(json, u, expiry) : json, expiry, fieldMap);
+      const chain = normaliseChain(map.optionChain ? map.optionChain(json, u, expiry) : json, expiry, fieldMap);
+      if (chain.expiry !== expiry) throw new Error('Provider returned a different expiry.');
+      return chain;
     },
 
     async futures(u, session) {

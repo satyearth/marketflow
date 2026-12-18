@@ -72,6 +72,8 @@ describe('the demo provider', () => {
     const first = await demo.futures(universe[1] as never, '2026-10-30');
     const again = await demo.futures(universe[1] as never, '2026-10-30');
     expect(first).toEqual(again);
+    expect(first).toHaveLength(3);
+    expect(new Set(first.map(m => m.date)).size).toBe(3);
     expect(first[0].prevClose).toBeGreaterThan(0);
     const at = first[0].candles.map(c => c.at);
     expect([...at].sort((a, b) => a - b)).toEqual(at);

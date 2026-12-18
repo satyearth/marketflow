@@ -60,7 +60,7 @@ function encryptSecrets(secrets, key) {
 }
 
 function decryptSecrets(payload, key) {
-  if (!payload?.iv || !payload?.tag || !payload?.data) return {};
+  if (!payload?.iv || !payload?.tag || !payload?.data) throw new Error('Invalid encrypted configuration.');
   try {
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(payload.iv, 'base64'));
     decipher.setAuthTag(Buffer.from(payload.tag, 'base64'));
@@ -68,7 +68,7 @@ function decryptSecrets(payload, key) {
     const parsed = JSON.parse(dec.toString('utf8'));
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
-    return {};
+    throw new Error('Cannot decrypt the saved configuration. Restore the matching key and file.');
   }
 }
 
@@ -88,13 +88,15 @@ export function createConfigStore(dataDir) {
         secrets,
       };
     } catch {
-      return structuredClone(DEFAULT_CONFIG);
+      // Fail closed. Never connect using a corrupt or unauthenticated configuration.
+      return { ...structuredClone(DEFAULT_CONFIG), unreadable: true };
     }
   }
 
   function save(next) {
     const key = getOrCreateKey(dataDir);
     const current = load();
+    if (current.unreadable) throw new Error('Restore or explicitly delete the unreadable configuration first.');
     const secrets = {
       upstoxToken: next.secrets?.upstoxToken !== undefined ? next.secrets.upstoxToken : current.secrets.upstoxToken,
       httpToken: next.secrets?.httpToken !== undefined ? next.secrets.httpToken : current.secrets.httpToken,

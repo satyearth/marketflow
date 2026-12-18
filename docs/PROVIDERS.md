@@ -10,7 +10,7 @@ MarketFlow talks only to its own backend (`server/index.mjs`). Every data source
 | `recorded` | `recorded` | **Verified with synthetic fixtures** | Replays local 1m futures & static option snapshot `.json.gz` files (`data/recorded/`, excluded from public distribution due to exchange/vendor terms; `tests/server/recorded.test.ts` tests full contract via synthetic temp fixtures). |
 | `archive` | `reconstructed` | **Verified with synthetic fixtures** | Reads local EOD Bhavcopy data (`data/archive/`, excluded from public distribution; `tests/server/archive.test.ts` tests Bhavcopy parsing & reconstruction via synthetic CSV fixtures). |
 | `upstox` | `live` / `delayed` | **Mock-tested** | Implemented against Upstox v2/v3 REST endpoints & gzipped NSE/BSE instrument master (`tests/server/upstox.test.ts`). Live run requires user-supplied `UPSTOX_ACCESS_TOKEN`. |
-| `http` | Configurable (`live` / `delayed` / `recorded`) | **Mock-tested** | Configurable REST JSON bridge supporting custom endpoint paths, auth headers/tokens, and UI JSON `fieldMap` (`tests/server/http.test.ts`). |
+| `http` | Configurable (`live` / `delayed` / `recorded` / `simulated`) | **Mock-tested** | Configurable REST JSON bridge supporting custom endpoint paths, auth headers/tokens, and UI JSON `fieldMap` (`tests/server/http.test.ts`). |
 
 ## Normalized Data Contract (`server/providers/types.mjs`)
 
@@ -27,6 +27,7 @@ MarketFlow talks only to its own backend (`server/index.mjs`). Every data source
 Use the **Custom HTTP / JSON Feed** profile in `/setup` (or set `MF_PROVIDER=http`) with `MF_HTTP_BASE_URL`:
 - `examples/http-api-server.mjs` demonstrates expected default JSON response shapes.
 - `examples/http-map.example.mjs` or UI **Field Mapping** (`fieldMap`: `dataPath`, `expiriesKey`, `spotKey`, `strikesKey`, `strikeKey`, `callKey`, `putKey`, `ltpKey`, `oiKey`, `ivKey`, `deltaKey`, `candlesKey`) translates custom API schemas without modifying MarketFlow code.
+- Use **Simulated test feed** for synthetic bridges. Put credentials only in the token and header fields. Changing the base URL clears saved HTTP authentication unless you explicitly provide it again. Use a path beginning with `/` for each endpoint.
 - Remote HTTP endpoints require `https://` (`http://` is permitted only on `localhost` / `127.0.0.1` / `::1`); 3xx redirects, link-local/metadata hosts (`169.254.*`, `0.0.0.0`), and unsafe headers are blocked. Rate limiting defaults to `MF_HTTP_RPS` (1–50 req/s) with bounded `Retry-After` handling on `429`/`503`.
 
 ## Evaluated Indian Broker Catalog (`server/providers/registry.mjs`)

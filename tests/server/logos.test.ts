@@ -264,6 +264,9 @@ describe('createLogoService caching, priority, security & server routes', () => 
 
       const miss = await fetch(`${base}/api/logos/image?symbol=UNKNOWNCO99`);
       expect(miss.status).toBe(404);
+      const optional = await fetch(`${base}/api/logos/image?symbol=UNKNOWNCO99&fallback=monogram`);
+      expect(optional.status).toBe(204);
+      expect(await optional.text()).toBe('');
 
       const auditRes = await fetch(`${base}/api/logos/audit`);
       expect(auditRes.status).toBe(200);

@@ -206,6 +206,15 @@ describe('server/index.mjs HTTP, collector, auth & security', () => {
     const port = await app.start();
     const base = `http://127.0.0.1:${port}`;
     try {
+      const market = await (await fetch(base + '/api/market')).json();
+      expect(market.ladders).toEqual({ 'BSE:DUALSYM': ['2026-11-26'], 'NSE:DUALSYM': ['2026-11-24'] });
+      expect(market.series.map((s: { s: string }) => s.s)).toEqual(['BSE:DUALSYM', 'NSE:DUALSYM']);
+      expect((await fetch(base + '/api/chain/DUALSYM')).status).toBe(404);
+      expect((await fetch(base + '/api/chain/DUALSYM?exch=INVALID')).status).toBe(404);
+      const batch = await (await fetch(base + '/api/futures?symbols=NSE:DUALSYM,BSE:DUALSYM')).json();
+      expect(Object.keys(batch.results).sort()).toEqual(['BSE:DUALSYM', 'NSE:DUALSYM']);
+      const qualified = await (await fetch(base + '/api/chain/BSE%3ADUALSYM')).json();
+      expect(qualified.series.sp).toBe(999);
       const bseChain = await (await fetch(`${base}/api/chain/DUALSYM?exch=BSE`)).json();
       expect(bseChain.expiry).toBe('2026-11-26');
       expect(bseChain.series.sp).toBe(999);

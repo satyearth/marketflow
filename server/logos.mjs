@@ -16,7 +16,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const DEFAULT_LOGO_API_ORIGIN = 'https://api.dharun.dev';
+const DEFAULT_LOGO_API_ORIGIN = 'https://api.dharun.dev';
 const MAX_BYTES = 256 * 1024;
 const MIN_BYTES = 32;
 const DEFAULT_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -43,7 +43,7 @@ const EXT_TO_MIME = {
 };
 
 /** Verified NSE/BSE corporate renames -> canonical or former tickers supported by logo registries. */
-export const STOCK_SYMBOL_ALIASES = Object.freeze({
+const STOCK_SYMBOL_ALIASES = Object.freeze({
   ZOMATO: ['ETERNAL'],
   ETERNAL: ['ZOMATO'],
   TATAMOTORS: ['TMPV'],
@@ -76,7 +76,7 @@ export const STOCK_SYMBOL_ALIASES = Object.freeze({
 });
 
 /** Verified index asset IDs on api.dharun.dev/v1/asset-logos (requires kind=index + X-Logo-Set: asset). */
-export const INDEX_ASSET_ALIASES = Object.freeze({
+const INDEX_ASSET_ALIASES = Object.freeze({
   NIFTY: ['NIFTY', 'NIFTY50'],
   NIFTYNXT50: ['NIFTYNEXT50', 'NIFTYNXT50'],
   BANKNIFTY: ['BANKNIFTY'],
@@ -93,7 +93,7 @@ function inside(base, rel) {
   return full.startsWith(base + path.sep) ? full : null;
 }
 
-export function normalizeLogoSymbol(raw) {
+function normalizeLogoSymbol(raw) {
   if (typeof raw !== 'string') return null;
   let s = raw.trim().toUpperCase();
   if (!s) return null;
@@ -103,13 +103,13 @@ export function normalizeLogoSymbol(raw) {
   return s;
 }
 
-export function normalizeExch(raw) {
+function normalizeExch(raw) {
   if (typeof raw !== 'string') return '';
   const e = raw.trim().toUpperCase();
   return e === 'NSE' || e === 'BSE' ? e : '';
 }
 
-export function normalizeKind(raw) {
+function normalizeKind(raw) {
   return raw === 'index' ? 'index' : 'stock';
 }
 
@@ -173,7 +173,7 @@ function cacheKeyParts(symbol, kind, exch) {
   return `${kind}__${exch || 'ANY'}__${safeSym}__${hash}`;
 }
 
-export function buildCandidateRequests(apiOrigin, { symbol, kind, exch, isin }) {
+function buildCandidateRequests(apiOrigin, { symbol, kind, exch, isin }) {
   const candidates = [];
   const seen = new Set();
   const push = url => {
