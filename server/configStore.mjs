@@ -1,5 +1,5 @@
 /**
- * Encrypted local configuration store for Order Flow.
+ * Encrypted local configuration store for MarketFlow.
  *
  * Credentials (e.g. Upstox access token, HTTP bearer token, HTTP headers) are
  * encrypted at rest using AES-256-GCM with a local machine-scoped key file
@@ -35,10 +35,14 @@ function getOrCreateKey(dir) {
   try {
     const raw = fs.readFileSync(keyPath, 'utf8').trim();
     const buf = Buffer.from(raw, 'hex');
-    if (buf.length === 32) return buf;
-  } catch { /* create new key */ }
+    if (buf.length === 32 && raw.length === 64) return buf;
+    throw new Error('Invalid configuration key. Restore your original key before saving.');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    if (fs.existsSync(path.join(dir, FILE_NAME))) throw new Error('Missing configuration key. Restore it before saving.');
+  }
   const key = crypto.randomBytes(32);
-  fs.writeFileSync(keyPath, key.toString('hex'), { mode: 0o600 });
+  fs.writeFileSync(keyPath, key.toString('hex'), { mode: 0o600, flag: 'wx' });
   return key;
 }
 
@@ -115,12 +119,14 @@ export function createConfigStore(dataDir) {
       updatedAt: new Date().toISOString(),
     };
     fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(disk, null, 2), { mode: 0o600 });
+    const temp = filePath + '.tmp';
+    fs.writeFileSync(temp, JSON.stringify(disk, null, 2), { mode: 0o600 });
+    fs.renameSync(temp, filePath);
     return merged;
   }
 
   function clear() {
-    try { fs.rmSync(filePath, { force: true }); } catch { /* ignore */ }
+    fs.rmSync(filePath, { force: true });
     return structuredClone(DEFAULT_CONFIG);
   }
 

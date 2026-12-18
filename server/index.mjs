@@ -52,7 +52,7 @@ function sanitizeFieldMap(raw) {
   return Object.keys(out).length ? out : null;
 }
 import { createProvider, PROVIDERS } from './providers/index.mjs';
-import { parseSafeHeaders } from './providers/http.mjs';
+import { parseSafeHeaders, validateHttpBaseUrl, validateHttpPath } from './providers/http.mjs';
 import { filterLiveExpiries, getLatestTradingSessionDate, isMarketSessionTime, marketParts } from '../src/domain/marketSession.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,7 +83,11 @@ function redactErrorText(err, secrets = {}) {
   let safe = String(err?.message || err || '')
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
     .replace(/([?&](?:token|access_token|api_key|apikey|secret)=)[^&\s]+/gi, '$1[redacted]');
-  for (const secretVal of Object.values(secrets ?? {})) {
+  const values = Object.values(secrets ?? {});
+  if (secrets.httpHeaders) {
+    try { values.push(...Object.values(parseSafeHeaders(secrets.httpHeaders))); } catch { /* invalid input */ }
+  }
+  for (const secretVal of values) {
     if (typeof secretVal === 'string' && secretVal.length >= 4) {
       safe = safe.split(secretVal).join('[redacted]');
     }
@@ -116,7 +120,7 @@ function readJsonBody(req, maxBytes = 16_384) {
       size += chunk.length;
       if (size > maxBytes) {
         reject(Object.assign(new Error('Payload too large.'), { statusCode: 413 }));
-        req.destroy();
+        // Drain the request so the caller receives the 413 response.
         return;
       }
       chunks.push(chunk);
@@ -124,7 +128,9 @@ function readJsonBody(req, maxBytes = 16_384) {
     req.on('end', () => {
       try {
         const text = Buffer.concat(chunks).toString('utf8');
-        resolve(text ? JSON.parse(text) : {});
+        const body = text ? JSON.parse(text) : {};
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error();
+        resolve(body);
       } catch {
         reject(Object.assign(new Error('Invalid JSON body.'), { statusCode: 400 }));
       }
@@ -165,9 +171,9 @@ export function createOrderFlowServer(options = {}) {
     const cleanExch = typeof exch === 'string' ? exch.trim().toUpperCase() : '';
     if (cleanExch) {
       const exact = byKey.get(`${cleanExch}:${symbol}`);
-      if (exact) return exact;
+      return exact;
     }
-    return bySymbol.get(symbol);
+    return universe.filter(u => u.symbol === symbol).length === 1 ? bySymbol.get(symbol) : undefined;
   };
   const configStore = options.configStore ?? createConfigStore(DATA_DIR);
   const flagged = options.provider ? undefined : ['recorded', 'archive'].find(id => process.argv.includes(`--${id}`));
@@ -179,10 +185,15 @@ export function createOrderFlowServer(options = {}) {
   let provider = options.provider ?? createProvider(
     universe,
     currentConfig.configured ? currentConfig.providerId : 'demo',
-    currentConfig.configured ? providerEnvFromConfig(currentConfig, env) : env,
+    currentConfig.configured && !envOverride ? providerEnvFromConfig(currentConfig, env) : env,
   );
   const now = () => (provider?.now ? provider.now() : Date.now());
-  const scanDir = () => path.join(DATA_DIR, provider.id);
+  const scanDir = () => {
+    if (provider.id !== 'http') return path.join(DATA_DIR, provider.id);
+    const identity = envOverride ? [env.MF_HTTP_BASE_URL, env.MF_HTTP_CHAIN, env.MF_HTTP_DATA_KIND] : currentConfig.http;
+    const scope = crypto.createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+    return path.join(DATA_DIR, 'http', scope);
+  };
 
   // ── Collector ─────────────────────────────────────────────────────────────
 
@@ -257,17 +268,18 @@ export function createOrderFlowServer(options = {}) {
           let ladder = ladderCache.bySymbol.get(ladderKey);
           if (!ladder) {
             ladder = await activeProvider.expiries(u);
+            if (epoch !== buildEpoch) return;
             if (ladder.length) ladderCache.bySymbol.set(ladderKey, ladder);
           }
           const live = filterLiveExpiries(ladder, clock);
-          ladders[u.symbol] = live;
+          ladders[ladderKey] = live;
           if (!live[0]) continue;
           const chain = await activeProvider.optionChain(u, live[0]);
           const encoded = encodeSeries(u, { ...chain, expiry: chain.expiry || live[0] }, now());
           if (encoded) series.push(encoded); else failed.push(u.symbol);
         } catch (error) {
           failed.push(u.symbol);
-          firstError ??= String(error?.message || error);
+          firstError ??= redactErrorText(error, currentConfig.secrets);
         }
       }
     };
@@ -292,7 +304,7 @@ export function createOrderFlowServer(options = {}) {
       log(`market file: ${series.length} series, ${failed.length} failed, ${Date.now() - started} ms${firstError ? ` (first error: ${firstError})` : ''}`);
     } catch (error) {
       if (epoch !== buildEpoch) return;
-      log('market file failed:', String(error?.message || error));
+      log('market file failed:', redactErrorText(error, currentConfig.secrets));
       state.errorCode = classifyProviderError(error);
       state.lastError = { at: Date.now(), message: 'The data provider did not answer. The server log has the detail.' };
     } finally {
@@ -305,7 +317,7 @@ export function createOrderFlowServer(options = {}) {
     if (!state.configured) return;
     const live = provider.alwaysLive || isMarketSessionTime(Date.now());
     const wait = live ? 60_000 - (Date.now() % 60_000) + 3_000 : 60 * 60_000;
-    scheduleTimer = setTimeout(async () => { await build(); schedule(); }, wait);
+    scheduleTimer = setTimeout(async () => { const epoch = buildEpoch; await build(); if (epoch === buildEpoch) schedule(); }, wait);
     scheduleTimer.unref?.();
   }
 
@@ -313,6 +325,7 @@ export function createOrderFlowServer(options = {}) {
     if (typeof activeProvider?.instruments === 'function') {
       try {
         const discovered = await activeProvider.instruments();
+        if (activeProvider !== provider) return;
         if (Array.isArray(discovered) && discovered.length > 0) {
           const valid = discovered
             .filter(u => u && typeof u.symbol === 'string' && Number(u.lot) > 0)
@@ -332,7 +345,8 @@ export function createOrderFlowServer(options = {}) {
           }
         }
       } catch (err) {
-        log('instrument discovery failed, using fallback catalogue:', String(err?.message || err));
+        if (activeProvider !== provider) return;
+        log('instrument discovery failed, using fallback catalogue:', redactErrorText(err, currentConfig.secrets));
       }
     }
     universe = [...fallbackUniverse];
@@ -359,7 +373,7 @@ export function createOrderFlowServer(options = {}) {
     state.errorCode = null;
 
     if (!state.configured) return;
-    provider = createProvider(universe, cfg.providerId, providerEnvFromConfig(cfg, env));
+    provider = createProvider(fallbackUniverse, cfg.providerId, providerEnvFromConfig(cfg, env));
     try {
       state.latestJson = fs.readFileSync(path.join(scanDir(), 'latest.json'), 'utf8');
       state.latest = JSON.parse(state.latestJson);
@@ -384,15 +398,17 @@ export function createOrderFlowServer(options = {}) {
 
   async function testProviderConnection(candidateCfg) {
     const pid = candidateCfg.providerId;
-    if (!PROVIDERS[pid] || pid === 'template') {
+    if (!Object.hasOwn(PROVIDERS, pid) || pid === 'template') {
       return { ok: false, connectionState: 'connection_failed', message: `Unsupported provider: ${pid}` };
     }
     const testEnv = providerEnvFromConfig(candidateCfg, env);
-    const probe = createProvider(universe, pid, testEnv);
+    const probe = createProvider(fallbackUniverse, pid, testEnv);
     try {
       await probe.init?.();
       const clock = probe.now ? probe.now() : Date.now();
-      const sampleU = bySymbol.get('NIFTY') ?? universe[0];
+      const samples = (await probe.instruments?.() ?? fallbackUniverse).filter(u => u.supported !== false && u.hasOptions !== false);
+      const sampleU = samples.find(u => u.symbol === 'NIFTY') ?? samples[0];
+      if (!sampleU) throw new Error('No underlying answered with supported options.');
       const expiries = await probe.expiries(sampleU);
       const live = filterLiveExpiries(expiries, clock);
       if (!live.length) {
@@ -441,6 +457,7 @@ export function createOrderFlowServer(options = {}) {
   const chainCache = new Map();
   async function chainFor(symbol, requestedExpiry, exch = '') {
     const u = findUnderlying(symbol, exch);
+    const epoch = buildEpoch;
     const clock = now();
     const session = getLatestTradingSessionDate(new Date(clock));
     if (ladderCache.session !== session) { ladderCache.session = session; ladderCache.bySymbol.clear(); }
@@ -448,11 +465,13 @@ export function createOrderFlowServer(options = {}) {
     let ladder = ladderCache.bySymbol.get(ladderKey);
     if (!ladder) {
       ladder = await provider.expiries(u);
+      if (epoch !== buildEpoch) throw new Error('Provider changed.');
       if (ladder.length) ladderCache.bySymbol.set(ladderKey, ladder);
     }
     const liveExpiries = filterLiveExpiries(ladder, clock);
     if (!liveExpiries.length) return { symbol, session, expiries: [], expiry: null, series: null };
-    const expiry = requestedExpiry && liveExpiries.includes(requestedExpiry) ? requestedExpiry : liveExpiries[0];
+    if (requestedExpiry && !liveExpiries.includes(requestedExpiry)) return { symbol, session, expiries: liveExpiries, expiry: null, series: null };
+    const expiry = requestedExpiry || liveExpiries[0];
     const key = `${u.exch}|${symbol}|${expiry}`;
     const held = chainCache.get(key);
     const live = provider.alwaysLive || isMarketSessionTime(Date.now());
@@ -506,7 +525,7 @@ export function createOrderFlowServer(options = {}) {
 
   const server = http.createServer((req, res) => {
     handle(req, res).catch(error => {
-      log('request failed:', req.method, String(req.url).slice(0, 200), error?.message || error);
+      log('request failed:', req.method, redactErrorText(error, currentConfig.secrets));
       if (!res.headersSent) send(res, 500, { error: 'Something went wrong.' });
       else res.destroy();
     });
@@ -549,7 +568,7 @@ export function createOrderFlowServer(options = {}) {
         let body;
         try { body = await readJsonBody(req); } catch (e) { return send(res, e.statusCode || 400, { error: e.message }); }
         const providerId = typeof body.providerId === 'string' ? body.providerId : '';
-        if (!PROVIDERS[providerId] || providerId === 'template') return send(res, 400, { error: 'Unsupported provider.' });
+        if (!Object.hasOwn(PROVIDERS, providerId) || providerId === 'template') return send(res, 400, { error: 'Unsupported provider.' });
         const nextSecrets = {};
         if (body.upstoxToken !== undefined) nextSecrets.upstoxToken = typeof body.upstoxToken === 'string' ? body.upstoxToken.trim() : '';
         if (body.httpToken !== undefined) nextSecrets.httpToken = typeof body.httpToken === 'string' ? body.httpToken.trim() : '';
@@ -560,11 +579,29 @@ export function createOrderFlowServer(options = {}) {
           }
           nextSecrets.httpHeaders = rawH;
         }
+        const changed = body.http?.baseUrl != null && String(body.http.baseUrl).trim() !== currentConfig.http?.baseUrl;
+        if (changed) {
+          nextSecrets.httpToken ??= '';
+          nextSecrets.httpHeaders ??= '';
+        }
+        if (body.http != null && (typeof body.http !== 'object' || Array.isArray(body.http))) return send(res, 400, { error: 'Invalid HTTP configuration.' });
+        if (body.http || (providerId === 'http' && body.configured !== false)) {
+          try {
+            const destination = body.http?.baseUrl ?? currentConfig.http?.baseUrl;
+            if (destination || providerId === 'http') validateHttpBaseUrl(destination);
+            const publicFields = JSON.stringify(body.http ?? {});
+            const secrets = { ...currentConfig.secrets, ...nextSecrets };
+            if (redactErrorText(publicFields, secrets) !== publicFields) throw new Error('Keep credentials out of public connection fields.');
+            for (const key of ['chainPath', 'expiriesPath', 'futuresPath']) {
+              if (body.http?.[key]) validateHttpPath(body.http[key]);
+            }
+          } catch (e) { return send(res, 400, { error: e.message }); }
+        }
         const saved = configStore.save({
           configured: body.configured === false ? false : true,
           providerId,
           http: body.http && typeof body.http === 'object' ? {
-            baseUrl: String(body.http.baseUrl ?? '').trim(),
+            baseUrl: String(body.http.baseUrl ?? currentConfig.http?.baseUrl ?? '').trim(),
             expiriesPath: String(body.http.expiriesPath || '/expiries/{symbol}').trim(),
             chainPath: String(body.http.chainPath || '/chain/{symbol}?expiry={expiry}').trim(),
             futuresPath: String(body.http.futuresPath || '/futures/{symbol}?session={session}').trim(),
@@ -588,6 +625,7 @@ export function createOrderFlowServer(options = {}) {
         let body;
         try { body = await readJsonBody(req); } catch (e) { return send(res, e.statusCode || 400, { error: e.message }); }
         const stored = configStore.load();
+        const changed = body.http?.baseUrl != null && String(body.http.baseUrl).trim() !== stored.http?.baseUrl;
         const candidate = {
           configured: true,
           providerId: typeof body.providerId === 'string' ? body.providerId : stored.providerId,
@@ -597,8 +635,8 @@ export function createOrderFlowServer(options = {}) {
           },
           secrets: {
             upstoxToken: body.upstoxToken !== undefined ? String(body.upstoxToken).trim() : stored.secrets.upstoxToken,
-            httpToken: body.httpToken !== undefined ? String(body.httpToken).trim() : stored.secrets.httpToken,
-            httpHeaders: body.httpHeaders !== undefined ? String(body.httpHeaders).trim() : stored.secrets.httpHeaders,
+            httpToken: body.httpToken !== undefined ? String(body.httpToken).trim() : changed ? '' : stored.secrets.httpToken,
+            httpHeaders: body.httpHeaders !== undefined ? String(body.httpHeaders).trim() : changed ? '' : stored.secrets.httpHeaders,
           },
         };
         const result = await testProviderConnection(candidate);
@@ -680,10 +718,13 @@ export function createOrderFlowServer(options = {}) {
       if (!state.latestJson) return send(res, 503, { error: state.lastError?.message ?? 'The first market file is still being built.' }, 'application/json', { 'Retry-After': '5' });
       return send(res, 200, state.latestJson);
     }
+    if ((!state.configured || !state.ready) && /^\/api\/(?:market\/|futures(?:\/|$)|chain\/)/.test(p)) {
+      return send(res, 503, { error: 'Connect a data provider first.' });
+    }
     const minute = p.match(/^\/api\/market\/(\d{4}-\d{2}-\d{2})\/(\d{4})$/);
     if (minute) {
       const file = path.join(scanDir(), minute[1], `${minute[2]}.json`);
-      return fs.existsSync(file) ? serveFile(res, file, 'public, max-age=86400') : send(res, 404, { error: 'No such minute.' });
+      return fs.existsSync(file) ? serveFile(res, file, 'no-store') : send(res, 404, { error: 'No such minute.' });
     }
 
     if (p === '/api/futures') {
@@ -834,6 +875,7 @@ export function createOrderFlowServer(options = {}) {
       });
     },
     close() {
+      buildEpoch += 1;
       if (scheduleTimer) { clearTimeout(scheduleTimer); scheduleTimer = null; }
       return new Promise(resolve => {
         server.close(() => resolve());

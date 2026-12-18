@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createOrderFlowServer } from '../../server/index.mjs';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'of-cfg-api-'));
@@ -102,11 +102,16 @@ describe('/api/config* runtime switching, connection states & security', () => {
       expect((await fetch(`${base}/api/market`)).status).toBe(200);
 
       // Save an API token then disconnect (configured: false) without deleting saved token
+      // The token is synthetic. Never contact a broker during this local lifecycle test.
+      const localFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
+        String(input).startsWith(base + '/') ? localFetch(input, init) : new Response('', { status: 401 }));
       const apiSave = await fetch(`${base}/api/config`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'OrderFlow' },
         body: JSON.stringify({ providerId: 'upstox', upstoxToken: 'secret-token-xyz' }),
       });
+      fetchSpy.mockRestore();
       expect((await apiSave.json()).hasUpstoxToken).toBe(true);
 
       const discRes = await fetch(`${base}/api/config`, {
@@ -146,6 +151,7 @@ describe('/api/config* runtime switching, connection states & security', () => {
       expect(st2.configured).toBe(false);
       expect(st2.connectionState).toBe('not_configured');
     } finally {
+      vi.restoreAllMocks();
       await app.close();
     }
   });

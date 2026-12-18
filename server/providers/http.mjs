@@ -1,5 +1,5 @@
 /**
- * HTTP: connect Order Flow to ANY JSON API with environment variables only.
+ * HTTP: connect MarketFlow to a compatible JSON API with environment variables only.
  *
  *   MF_PROVIDER=http
  *   MF_HTTP_BASE_URL=http://127.0.0.1:9000        (required)
@@ -15,7 +15,7 @@
  *
  * Two ways to use it:
  *
- *   1. Your API already answers in Order Flow's shapes (server/providers/types.mjs):
+ *   1. Your API already answers in MarketFlow's shapes (server/providers/types.mjs):
  *      set MF_HTTP_BASE_URL (and the paths if yours differ). Done.
  *   2. Your API answers in its own shapes: write a small map module with up to
  *      three functions that turn its JSON into ours, and point MF_HTTP_MAP at
@@ -179,7 +179,7 @@ const FORBIDDEN_HEADER_NAMES = new Set([
 const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
 function isBlockedMetadataOrUnspecifiedHost(rawHost) {
-  const host = String(rawHost || '').toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  const host = String(rawHost || '').toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
   if (!host) return true;
   if (host === '0.0.0.0' || host === '::' || host === 'metadata' || host === 'metadata.google.internal' || host.endsWith('.internal')) {
     return true;
@@ -187,7 +187,7 @@ function isBlockedMetadataOrUnspecifiedHost(rawHost) {
   if (/^169\.254\.\d+\.\d+$/.test(host) || /^::ffff:169\.254\./.test(host) || /^::ffff:0\.0\.0\.0$/.test(host)) {
     return true;
   }
-  if (/^fe80:/i.test(host)) return true;
+  if (/^(?:fe[89ab][0-9a-f]:|::ffff:)/i.test(host)) return true;
   return false;
 }
 
@@ -227,7 +227,7 @@ function parseRetryAfterMs(headersObj) {
   return null;
 }
 
-export function validateHttpBaseUrl(rawUrl, allowInsecureRemote = false) {
+export function validateHttpBaseUrl(rawUrl) {
   if (!rawUrl) throw new Error('Set MF_HTTP_BASE_URL to your API (see docs/PROVIDERS.md).');
   let parsed;
   try { parsed = new URL(rawUrl); } catch { throw new Error('Base URL must be a valid http(s) URL.'); }
@@ -241,10 +241,18 @@ export function validateHttpBaseUrl(rawUrl, allowInsecureRemote = false) {
   if (isBlockedMetadataOrUnspecifiedHost(hostname)) {
     throw new Error('Link-local, cloud metadata, and unspecified hosts (169.254.x.x / 0.0.0.0) are not allowed.');
   }
-  if (parsed.protocol === 'http:' && !LOOPBACK_HOSTS.has(hostname) && !allowInsecureRemote) {
+  if (parsed.protocol === 'http:' && !LOOPBACK_HOSTS.has(hostname)) {
     throw new Error('Remote API endpoints must use https:// (plain http:// is restricted to localhost/127.0.0.1).');
   }
-  return rawUrl.replace(/\/+$/, '');
+  if (parsed.search || parsed.hash) throw new Error('Base URL must not contain a query or fragment. Use headers for credentials.');
+  return parsed.href.replace(/\/+$/, '');
+}
+
+export function validateHttpPath(template) {
+  if (typeof template !== 'string' || !/^\/(?![\/\\])/.test(template) || /[\\#\s]/.test(template)
+    || /[?&](?:access_token|token|api[_-]?key|password|secret|authorization)=/i.test(decodeURIComponent(template))) {
+    throw new Error('Use a relative path starting with / and put credentials in headers only.');
+  }
 }
 
 export function createHttpProvider(universe, env = process.env, fetcher = globalThis.fetch) {
@@ -254,7 +262,7 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
     chain: env.MF_HTTP_CHAIN || DEFAULT_PATHS.chain,
     futures: env.MF_HTTP_FUTURES || DEFAULT_PATHS.futures,
   };
-  const perSecond = Math.max(1, numOr(env.MF_HTTP_RPS, 10));
+  const perSecond = Math.min(50, Math.max(1, Math.floor(numOr(env.MF_HTTP_RPS, 10))));
   let map = {};
   let fieldMap = null;
   if (env.MF_HTTP_FIELD_MAP) {
@@ -283,6 +291,7 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
 
   async function get(template, u, extra = {}) {
     const url = base + fillTemplate(template, { symbol: u.symbol, exch: u.exch, kind: u.kind, apiKey: u.apiKey, ...extra });
+    if (new URL(url).origin !== new URL(base).origin) throw new Error('Endpoint must stay on the configured API origin.');
     let lastError;
     let nextDelayMs = null;
     for (let attempt = 0; attempt <= RETRIES; attempt++) {
@@ -301,7 +310,7 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
           if (typeof response.text === 'function') {
             const rawText = await response.text();
             try {
-              return rawText ? JSON.parse(rawText) : null;
+              return JSON.parse(rawText);
             } catch {
               throw new Error(`Invalid JSON response from ${url.replace(base, '')}.`);
             }
@@ -309,7 +318,7 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
           return response.json();
         }
         nextDelayMs = response.status === 429 || response.status === 503 ? parseRetryAfterMs(response.headers) : null;
-        lastError = new Error(`${response.status} ${response.statusText || ''} from ${url.replace(base, '')}`.trim());
+        lastError = new Error(`${response.status} ${response.status === 401 && /expired/i.test(response.statusText) ? 'token expired' : 'from HTTP provider'}`.trim());
         if (response.status !== 429 && response.status < 500) throw lastError;
       } catch (err) {
         lastError = err;
@@ -328,7 +337,8 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
     dataKind,
 
     async init() {
-      base = validateHttpBaseUrl(env.MF_HTTP_BASE_URL || '', env.MF_HTTP_ALLOW_INSECURE_REMOTE === '1' || fetcher !== globalThis.fetch);
+      base = validateHttpBaseUrl(env.MF_HTTP_BASE_URL || '');
+      for (const template of [...Object.values(paths), env.MF_HTTP_INSTRUMENTS].filter(Boolean)) validateHttpPath(template);
       if (env.MF_HTTP_HEADERS) {
         Object.assign(headers, parseSafeHeaders(env.MF_HTTP_HEADERS));
       }
@@ -352,20 +362,20 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
         const json = await get(env.MF_HTTP_INSTRUMENTS, dummy);
         const raw = unwrap(map.instruments ? map.instruments(json) : json);
         const rows = Array.isArray(raw) ? raw : raw?.instruments ?? [];
-        const cat = new Map(universe.map(u => [u.symbol, u]));
+        const cat = new Map(universe.map(u => [u.exch + ':' + u.symbol, u]));
         const out = rows
           .filter(r => r && typeof r.symbol === 'string')
           .map(r => {
             const sym = r.symbol.toUpperCase();
-            const baseU = cat.get(sym);
-            const exch = String(r.exch || baseU?.exch || 'NSE').toUpperCase();
+            const exch = String(r.exch || universe.find(u => u.symbol === sym)?.exch || 'NSE').toUpperCase();
+            const baseU = cat.get(exch + ':' + sym);
             const kind = r.kind === 'index' || baseU?.kind === 'index' ? 'index' : 'stock';
             return {
               ...(baseU ?? {}),
               symbol: sym,
               name: r.name ?? baseU?.name ?? sym,
               apiKey: r.apiKey ?? baseU?.apiKey ?? `${exch}:${sym}`,
-              lot: numOr(r.lot, baseU?.lot ?? 1),
+              lot: numOr(r.lot, baseU?.lot ?? null),
               kind,
               exch,
               sector: kind === 'index' ? undefined : (r.sector ?? baseU?.sector ?? 'other'),
