@@ -16,37 +16,6 @@ function unitMantissa(abs: number, unit: number, decimals: number): number {
   return Math.round(abs / (unit / f)) / f;
 }
 
-/**
- * Format large numbers (OI, Volume) into human-readable strings (Cr, L, K).
- * E.g. 1500000 -> 15.0L
- *
- * The unit is chosen from the ROUNDED figure, so nothing prints past its
- * unit's ceiling: 99.96L rounds to 100.0L, which IS 1.00Cr — the reader gets
- * '1.00Cr', never the Indian-convention-breaking '100.0L' (same at the K→L
- * seam).
- */
-export function fmtNum(num: number | undefined | null, decimals = 2): string {
-  if (num === undefined || num === null || isNaN(num)) return '—';
-  if (num === 0) return '0';
-
-  const absNum = Math.abs(num);
-  const sign = num < 0 ? '-' : '';
-
-  if (absNum >= 1_000) {
-    if (absNum < 100_000) {
-      const k = unitMantissa(absNum, 1_000, 1);
-      if (k < 100) return sign + k.toFixed(1) + 'K';
-    }
-    if (absNum < 10_000_000) {
-      const l = unitMantissa(absNum, 100_000, 1);
-      if (l < 100) return sign + l.toFixed(1) + 'L';
-    }
-    return sign + unitMantissa(absNum, 10_000_000, 2).toFixed(2) + 'Cr';
-  }
-  // No digit grouping anywhere: chain values never carry commas (UX, 05 Aug).
-  return sign + plainFormat(decimals).format(absNum);
-}
-
 /*
  * One formatter per option set, built once. `toLocaleString` with options
  * builds a fresh Intl.NumberFormat on every call; the heatmap labels hundreds
@@ -165,15 +134,6 @@ export function fmtOiLakh(num: number | undefined | null): string {
   return sign + String(Math.round(abs));
 }
 
-
-/**
- * Format plain numeric labels with Indian commas and no currency prefix.
- */
-export function fmtCompact(value: number | undefined | null): string {
-  if (value === undefined || value === null || isNaN(value)) return '0';
-  return plainFormat(0).format(value);
-}
-
 /**
  * Format spot prices, strike prices, and option premiums (LTP) with 2 decimal
  * places. No digit grouping — values never carry commas (UX, 05 Aug).
@@ -239,25 +199,3 @@ export function fmtIvChange(delta: number | undefined | null): string {
   if (Number(digits) === 0) return `${digits} pts`;
   return `${delta < 0 ? '−' : '+'}${digits} pts`;
 }
-
-/**
- * the app naming: the UI always reads Call/Put — never CE/PE (UX review, 05 Aug).
- *
- * Internal discriminants stay `'CE' | 'PE'` (and their lowercase `'ce' | 'pe'`
- * DOM-class variants) because the data layer, CSS and tests are keyed on them.
- * Anything that reaches a user — visible text, `title`, `aria-label`, tooltip
- * copy, narrative sentences — funnels the token through here first.
- */
-export function optionSideLabel(
-  side: string | null | undefined,
-  opts: { plural?: boolean; case?: 'title' | 'lower' | 'upper' } = {},
-): string {
-  const token = (side ?? '').trim().toUpperCase();
-  const isCall = token === 'CE' || token === 'CALL' || token === 'CALLS';
-  const base = isCall ? 'Call' : 'Put';
-  const word = opts.plural ? `${base}s` : base;
-  if (opts.case === 'lower') return word.toLowerCase();
-  if (opts.case === 'upper') return word.toUpperCase();
-  return word;
-}
-

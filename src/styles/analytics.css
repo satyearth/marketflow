@@ -154,10 +154,6 @@
   flex: none;
 }
 
-.an-toolbar__spacer {
-  flex: 1 1 auto;
-}
-
 .an-field {
   display: inline-flex;
   align-items: center;
@@ -169,8 +165,7 @@
   max-width: 100%;
 }
 
-.an-input,
-.an-select {
+.an-input {
   height: var(--ctrl-h, 36px);
   min-height: var(--ctrl-h, 36px);
   box-sizing: border-box;
@@ -184,8 +179,7 @@
   max-width: 100%;
 }
 
-.an-input:focus-visible,
-.an-select:focus-visible {
+.an-input:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
@@ -296,33 +290,6 @@
 
 .an-charts-grid.is-two-col {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.wb-index-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.wb-buildup-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-}
-
-@media (max-width: 1024px) {
-  .wb-index-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .wb-index-grid {
-    grid-template-columns: 1fr;
-  }
-  .wb-buildup-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .an-table-wrap {
@@ -721,18 +688,6 @@
   min-width: 0;
 }
 
-.mf-ws__sides {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.mf-ws__sector-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .mf-ws__drawer {
   position: sticky;
   top: 12px;
@@ -747,24 +702,6 @@
 /* Flow Fan Chart & Visual Instrument Tiles */
 .mf-chart-stage {
   position: relative;
-}
-
-.mf-flow-tooltip {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  border: 1px solid var(--nav-active-border, #dbeafe);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  z-index: 3;
 }
 
 .mf-flow-legend {
@@ -835,17 +772,6 @@
   gap: 8px;
   min-width: 0;
   flex: 1 1 auto;
-}
-
-.mf-ws-tile__logo {
-  width: 26px;
-  height: 26px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  border: 1px solid var(--hairline);
-  background: var(--surface);
 }
 
 .mf-ws-tile__sym {
@@ -1124,9 +1050,6 @@
 }
 
 @media (max-width: 880px) {
-  .mf-ws__sides {
-    grid-template-columns: 1fr;
-  }
   .an-charts-grid {
     grid-template-columns: 1fr;
   }
@@ -1706,7 +1629,6 @@
     display: none;
   }
   .an-input,
-  .an-select,
   .an-toggle-btn,
   .help-search-input {
     min-height: var(--tap-min, 44px);

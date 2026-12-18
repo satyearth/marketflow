@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import './capsule-segmented.css';
 
-export interface CapsuleOption<T extends string> {
+interface CapsuleOption<T extends string> {
   value: T;
   label: string;
   /** Small status tag after the label; neutral tags are outlined by default. */

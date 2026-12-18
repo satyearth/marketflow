@@ -171,15 +171,3 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-capsule.ui-capsule .ui-capsule__option { transition: none; }
 }
-
-/* Touch: a 34px stepper end gets a 44px hit area without growing the drawing,
-   the same inset the capsule options use (above). Only the
-   block axis grows, so the two ends never overlap each other's targets. */
-@media (pointer: coarse) {
-  .ui-step.ui-stepper > button { position: relative; }
-  .ui-step.ui-stepper > button::after {
-    content: '';
-    position: absolute;
-    inset: calc((100% - var(--tap-min, 44px)) / 2) 0;
-  }
-}

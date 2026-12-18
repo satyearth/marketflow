@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import { CaretDown, Check } from '@phosphor-icons/react';
 
-export interface SelectMenuOption<T extends string = string> {
+interface SelectMenuOption<T extends string = string> {
   value: T;
   label: string;
   disabled?: boolean;

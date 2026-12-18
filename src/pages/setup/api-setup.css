@@ -186,13 +186,6 @@
   color: var(--text-soft);
 }
 
-.api-field__hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.45;
-  margin: 0;
-}
-
 .api-field__error {
   font-size: 12px;
   color: var(--down);

@@ -36,7 +36,7 @@ const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(n
  * `+`-joined combo. Show one: the ⌘ form on a Mac when there is one,
  * otherwise the first.
  */
-export function shortcutKeys(value: string | null): string[] {
+function shortcutKeys(value: string | null): string[] {
   if (!value) return [];
   const combos = value.trim().split(/\s+/).filter(Boolean);
   if (!combos.length) return [];

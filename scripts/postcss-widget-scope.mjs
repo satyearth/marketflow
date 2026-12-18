@@ -24,8 +24,8 @@
  */
 
 /** The widget frame's class and attribute — the terminal's frame component writes both. */
-export const WIDGET_CLASS = 'tw-widget';
-export const WIDGET_ATTR = 'data-widget-page';
+const WIDGET_CLASS = 'tw-widget';
+const WIDGET_ATTR = 'data-widget-page';
 
 // The quote is a named group: the patterns below put a capture group of their own in front of it.
 const VALUE = String.raw`\[data-active-tab=(?<quote>['"])([a-z0-9-]+)\k<quote>\]`;
@@ -46,7 +46,7 @@ const LISTED_VALUE = new RegExp(VALUE, 'g');
 const frame = doubled => (doubled ? `.${WIDGET_CLASS}.${WIDGET_CLASS}` : `.${WIDGET_CLASS}`);
 
 /** Splits a selector list at its top-level commas, leaving `:is(a, b)` and `[x="a,b"]` whole. */
-export function splitSelectorList(list) {
+function splitSelectorList(list) {
   const parts = [];
   let depth = 0;
   let quote = '';
@@ -69,7 +69,7 @@ export function splitSelectorList(list) {
 }
 
 /** The widget twin of one selector, or null when it has no page scope. */
-export function twinSelector(selector) {
+function twinSelector(selector) {
   if (!HAS_VALUE.test(selector)) return null;
   const twin = selector
     .replace(LISTED, (_m, rooted, doubled, fn, inner) => {
@@ -83,7 +83,7 @@ export function twinSelector(selector) {
 }
 
 /** The whole selector list plus the twin of every member that has one. */
-export function withTwins(list) {
+function withTwins(list) {
   const members = splitSelectorList(list);
   const twins = [];
   for (const member of members) {

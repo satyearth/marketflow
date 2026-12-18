@@ -81,12 +81,3 @@
   opacity: 1;
   transition: opacity 0.14s ease;
 }
-
-/* Prevent double frames inside legacy card wrapper */
-.mf-ws-tile__logo {
-  display: contents;
-  border: 0;
-  background: transparent;
-  width: auto;
-  height: auto;
-}

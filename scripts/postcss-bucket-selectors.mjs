@@ -41,7 +41,7 @@ const PAD = { a: ':not(#\\#)', b: ':not(.\\#)', c: ':not(ui-pad)' };
 const LEGACY_PSEUDO_ELEMENT = /^:(before|after|first-line|first-letter)(?![-\w])/i;
 
 /** Splits at top-level commas, leaving `:is(a, b)`, `[x="a,b"]` and escapes whole. */
-export function splitList(list) {
+function splitList(list) {
   const parts = [];
   let depth = 0;
   let quote = '';
@@ -108,7 +108,7 @@ function skipIdent(text, i) {
 const maxSpec = specs => specs.reduce((m, s) => (s.a > m.a || (s.a === m.a && (s.b > m.b || (s.b === m.b && s.c > m.c))) ? s : m), { a: 0, b: 0, c: 0 });
 
 /** Selectors Level 4 specificity of one complex selector, as {a, b, c}. */
-export function specificity(selector) {
+function specificity(selector) {
   let a = 0; let b = 0; let c = 0;
   let atCompoundStart = true;
   for (let i = 0; i < selector.length;) {
@@ -149,7 +149,7 @@ export function specificity(selector) {
 const UNSAFE_ARG = /::|(^|[^\\]):-|&|^\s*[>+~]|\/\*/;
 
 /** A rewritten list for one complex selector, or null to leave it alone. */
-export function bucketSelector(raw) {
+function bucketSelector(raw) {
   const selector = raw.trim();
   if (selector.includes('/*')) return null;
   const runs = combinators(selector);
@@ -193,7 +193,7 @@ export function bucketSelector(raw) {
 }
 
 /** The whole rewritten selector list, or null when nothing changed. */
-export function bucketList(list) {
+function bucketList(list) {
   let changed = false;
   const out = [];
   for (const member of splitList(list)) {
