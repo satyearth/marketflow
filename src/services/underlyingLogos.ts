@@ -12,6 +12,7 @@ export interface UnderlyingLogo {
   file: string;
   name: string;
   kind?: 'index' | 'stock';
+  exch?: string;
   wikidata?: string;
   commons?: string;
   source?: string;
@@ -27,16 +28,21 @@ export interface LogoLookupOptions {
 }
 
 const BASE = '/brand/underlyings';
-const FAILURE_STORAGE_KEY = 'mf-logo-failures-v1';
-const FAILURE_TTL_MS = 15 * 60 * 1000;
+const FAILURE_STORAGE_KEY = 'mf-logo-failures-v2';
+const FAILURE_TTL_MS = 30_000;
 const VALID_SYMBOL_RE = /^[A-Z0-9&._-]{1,40}$/;
 
 let manifest: Record<string, UnderlyingLogo> | null = null;
+let manifestRetryAt = 0;
 let inflight: Promise<Record<string, UnderlyingLogo>> | null = null;
 let failureMap: Map<string, number> | null = null;
 
-function normalizeSymbol(symbol: string): string {
-  return (symbol || '').trim().toUpperCase().replace(/-(EQ|BE|BL|BZ)$/i, '');
+export function logoIdentity(opts: LogoLookupOptions): LogoLookupOptions {
+  const raw = opts.symbol.trim().toUpperCase().replace(/-(EQ|BE|BL|BZ)$/, '');
+  const prefix = /^(NSE|BSE):/.exec(raw)?.[1];
+  const exch = normalizeExch(opts.exch);
+  const symbol = prefix && exch && exch !== prefix ? '' : raw.replace(/^(NSE|BSE):/, '');
+  return { ...opts, symbol, exch: prefix || exch };
 }
 
 function normalizeExch(exch?: string): string {
@@ -45,7 +51,7 @@ function normalizeExch(exch?: string): string {
 }
 
 function logoFailureKey({ symbol, kind = 'stock', exch = '' }: Pick<LogoLookupOptions, 'symbol' | 'kind' | 'exch'>): string {
-  return `${kind}:${normalizeExch(exch) || 'ANY'}:${normalizeSymbol(symbol)}`;
+  return `${kind}:${normalizeExch(exch) || 'ANY'}:${symbol}`;
 }
 
 function loadFailureMap(): Map<string, number> {
@@ -56,7 +62,7 @@ function loadFailureMap(): Map<string, number> {
       const raw = sessionStorage.getItem(FAILURE_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Record<string, number>;
-        const cutoff = Date.now() - FAILURE_TTL_MS;
+        const cutoff = Date.now();
         for (const [k, ts] of Object.entries(parsed)) {
           if (typeof ts === 'number' && ts > cutoff) map.set(k, ts);
         }
@@ -81,22 +87,23 @@ function persistFailureMap(map: Map<string, number>): void {
   }
 }
 
-function hasFailedLogo(opts: Pick<LogoLookupOptions, 'symbol' | 'kind' | 'exch'>): boolean {
+export function logoRetryDelay(opts: LogoLookupOptions): number {
   const map = loadFailureMap();
   const key = logoFailureKey(opts);
   const ts = map.get(key);
-  if (!ts) return false;
-  if (Date.now() - ts > FAILURE_TTL_MS) {
-    map.delete(key);
-    persistFailureMap(map);
-    return false;
-  }
-  return true;
+  if (!ts) return 0;
+  const remaining = ts - Date.now();
+  if (remaining <= 0) map.delete(key);
+  return Math.max(0, Math.min(remaining, FAILURE_TTL_MS));
 }
 
-export function rememberLogoFailure(opts: Pick<LogoLookupOptions, 'symbol' | 'kind' | 'exch'>): void {
+export function clearLogoFailure(opts: LogoLookupOptions): void {
+  if (loadFailureMap().delete(logoFailureKey(opts))) persistFailureMap(loadFailureMap());
+}
+
+export function rememberLogoFailure(opts: LogoLookupOptions, retried: boolean): void {
   const map = loadFailureMap();
-  map.set(logoFailureKey(opts), Date.now());
+  map.set(logoFailureKey(opts), Date.now() + (retried ? FAILURE_TTL_MS : 1500));
   persistFailureMap(map);
 }
 
@@ -112,38 +119,48 @@ function clearFailedLogos(): void {
 /** Reset manifest state for isolated tests. */
 export function resetLogoRegistryForTests(): void {
   manifest = null;
+  manifestRetryAt = 0;
   inflight = null;
   clearFailedLogos();
 }
 
-/** Load the local manifest once per session. An absent or broken file resolves to {}. */
-export function loadUnderlyingLogos(): Promise<Record<string, UnderlyingLogo>> {
-  if (manifest) return Promise.resolve(manifest);
-  if (inflight) return inflight;
-  if (typeof fetch !== 'function') {
-    manifest = {};
-    return Promise.resolve(manifest);
+/** Share one startup request. A failed manifest must not disable local artwork for the session. */
+async function readManifest(): Promise<Record<string, UnderlyingLogo> | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 250 * 3 ** (attempt - 1)));
+    try {
+      const response = await fetch(`${BASE}/manifest.json`, { signal: AbortSignal.timeout(2500) });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+      } else if (response.status === 404) break;
+    } catch { /* Retry interrupted startup or a truncated response. */ }
   }
-  inflight = fetch(`${BASE}/manifest.json`)
-    .then(response => (response.ok ? response.json() : {}))
-    .then((data: Record<string, UnderlyingLogo>) => {
-      manifest = data && typeof data === 'object' ? data : {};
-      return manifest;
-    })
-    .catch(() => {
-      manifest = {};
-      return manifest;
-    });
+  // The API also checks bundled artwork before accessing the disk or remote cache.
+  return null;
+}
+
+function manifestExpired(): boolean {
+  return manifestRetryAt > 0 && Date.now() >= manifestRetryAt;
+}
+
+export function loadUnderlyingLogos(): Promise<Record<string, UnderlyingLogo>> {
+  if (manifest && !manifestExpired()) return Promise.resolve(manifest);
+  inflight ??= readManifest().then(data => {
+    inflight = null;
+    manifestRetryAt = data ? 0 : Date.now() + FAILURE_TTL_MS;
+    manifest = data ?? {};
+    return manifest;
+  });
   return inflight;
 }
 
 /** Synchronous lookup into the already-loaded curated local manifest. */
-function underlyingLogoUrl(symbol: string, kind: 'index' | 'stock' = 'stock'): string | null {
-  const norm = normalizeSymbol(symbol);
-  if (!norm || !manifest) return null;
-  const entry = manifest[norm];
+function underlyingLogoUrl(symbol: string, kind: 'index' | 'stock', exch: string): string | null {
+  if (!manifest) return null;
+  const entry = manifest[symbol];
   if (!entry || typeof entry.file !== 'string') return null;
-  if (kind === 'index' && entry.kind && entry.kind !== 'index') return null;
+  if ((entry.kind ?? 'stock') !== kind || (exch && (entry.exch ?? 'NSE') !== exch)) return null;
   return `${BASE}/${entry.file}`;
 }
 
@@ -151,20 +168,19 @@ function underlyingLogoUrl(symbol: string, kind: 'index' | 'stock' = 'stock'): s
  * Resolve the preferred image URL once the manifest is loaded, falling back to
  * /api/logos/image for missing/replaced/newly discovered symbols unless offline/failed.
  */
-export function resolveLogoUrl(opts: LogoLookupOptions): string | null {
-  const norm = normalizeSymbol(opts.symbol);
+export function resolveLogoUrl(opts: LogoLookupOptions, retry = false): string | null {
+  const { symbol: norm, exch = '' } = logoIdentity(opts);
   const kind = opts.kind === 'index' ? 'index' : 'stock';
   if (!norm || !VALID_SYMBOL_RE.test(norm) || norm.includes('..')) return null;
 
   // Priority 1: Verified existing local asset
-  const local = underlyingLogoUrl(norm, kind);
+  const local = underlyingLogoUrl(norm, kind, exch);
   if (local) return local;
 
   // Wait until the local manifest finishes loading so known local assets don't double-request /api/logos/image
-  if (!manifest || opts.localOnly) return null;
+  if (!manifest || manifestExpired() || opts.localOnly) return null;
 
-  const exch = normalizeExch(opts.exch);
-  if (hasFailedLogo({ symbol: norm, kind, exch })) return null;
+  if (!retry && logoRetryDelay({ symbol: norm, kind, exch })) return null;
 
   // Priority 2/3: Persistent disk-cached or on-demand API image served from 'self'
   const params = new URLSearchParams({ symbol: norm, kind, fallback: 'monogram' });

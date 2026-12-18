@@ -104,7 +104,7 @@ const FlowTile = memo(function FlowTile({ stock, first, side, total }: { stock: 
       tabIndex={first ? 0 : -1} style={heatStyle(stock.changePct)} aria-label={label}>
       <TickFlash value={stock.changePct} />
       <span className="mf-tile__row">
-        <SymbolMark symbol={stock.symbol} kind={stock.kind} size={14} showTitle={false} className="mf-logo" />
+        <SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} size={14} showTitle={false} className="mf-logo" />
         <span className="mf-tile__sym" data-ui-tip={stock.symbol} data-ui-tip-when="cut">{stock.symbol}</span>
         <span className="mf-tile__rk">{stock.rank}</span>
       </span>
@@ -130,7 +130,7 @@ const FlowCard = memo(function FlowCard({ stock, side, loading = false }: { stoc
         onFocus={() => focus.hoverSymbol(stock.symbol, 'key')} onBlur={() => focus.hoverSymbol(null, 'key')}
         onClick={() => focus.togglePin(stock.symbol, 'card')}>
         <span className="mf-card__head">
-          <SymbolMark symbol={stock.symbol} kind={stock.kind} size={22} showTitle={false} className="mf-logo" />
+          <SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} size={22} showTitle={false} className="mf-logo" />
           <b className="mf-card__sym">{stock.symbol}</b>
           {loading && <span className="mf-demo" data-ui-tip="Spot only: reading this stock's future…">Loading</span>}
           <DotMeter checks={stock.checks} count />

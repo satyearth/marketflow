@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createOrderFlowServer } from '../../server/index.mjs';
 import { createLogoService, validateImageBuffer } from '../../server/logos.mjs';
 
@@ -155,6 +155,45 @@ describe('createLogoService caching, priority, security & server routes', () => 
     expect(afterRestart.ok).toBe(true);
     expect(afterRestart.source).toBe('disk-cache');
     expect(upstreamHits).toHaveLength(0);
+  });
+
+  it('shares transient retries, serves the persisted result offline, and scopes exchange collisions', async () => {
+    const dir = path.join(rootDir, 'cache-retry');
+    const fetchImpl = vi.fn().mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockImplementation(async () => new Response(VALID_SVG, { headers: { 'Content-Type': 'image/svg+xml' } }));
+    const service = createLogoService({ brandDir, cacheDir: dir, fetchImpl });
+    const request = { symbol: 'TESTCO', exch: 'BSE' };
+    const results = await Promise.all([service.resolve(request), service.resolve({ ...request, refresh: true })]);
+    expect(results.every(r => r.ok)).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const offlineService = createLogoService({ brandDir, cacheDir: dir, fetchImpl, enableRemote: false });
+    expect((await offlineService.resolve({ symbol: 'testco-eq', exch: 'bse' })).source).toBe('disk-cache');
+    expect((await offlineService.resolve({ symbol: 'TESTCO', exch: 'NSE', remote: true })).ok).toBe(false);
+    expect((await offlineService.resolve({ symbol: 'LOCALCO', exch: 'BSE' })).ok).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('bounds retries for outages without persisting transient failures', async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error('temporary connection loss'));
+    const service = createLogoService({ brandDir, cacheDir: path.join(rootDir, 'cache-net'), fetchImpl });
+    const request = { symbol: 'SENSEX', kind: 'index', exch: 'BSE' };
+    expect((await service.resolve(request)).status).toBe('unavailable');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    fetchImpl.mockResolvedValueOnce(new Response(VALID_SVG, { headers: { 'Content-Type': 'image/svg+xml' } }));
+    expect((await service.resolve(request)).ok).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it('only reuses old unqualified entries for unambiguous catalogue listings', async () => {
+    const dir = path.join(rootDir, 'cache-legacy');
+    const service = createLogoService({ brandDir, cacheDir: dir, apiOrigin: mockOrigin, allowInsecureOriginForTest: true });
+    expect((await service.resolve({ symbol: 'ZOMATO' })).ok).toBe(true);
+    const offlineService = createLogoService({
+      brandDir, cacheDir: dir, enableRemote: false,
+      allowLegacyCache: (symbol: string, kind: string, exch: string) => symbol === 'ZOMATO' && kind === 'stock' && exch === 'NSE',
+    });
+    expect((await offlineService.resolve({ symbol: 'ZOMATO', exch: 'NSE' })).source).toBe('disk-cache');
+    expect((await offlineService.resolve({ symbol: 'ZOMATO', exch: 'BSE' })).ok).toBe(false);
   });
 
   it('resolves renamed stock aliases & verified index aliases cleanly and refuses monogram/stock index substitutes', async () => {

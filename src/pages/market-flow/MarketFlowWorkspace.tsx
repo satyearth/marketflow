@@ -784,7 +784,7 @@ function FlowFanChart({
           <h2>Market Flow Fan ({lines.length} paths · {flow.window === 'day' ? 'Day' : flow.window})</h2>
           {activeStock && (
             <span className="mf-hover-readout">
-              <SymbolMark symbol={activeStock.symbol} kind={activeStock.kind} variant="table" showTitle={false} />
+              <SymbolMark symbol={activeStock.symbol} kind={activeStock.kind} exch={activeStock.exch} variant="table" showTitle={false} />
               <b>{activeStock.symbol}</b>
               <span className={activeStock.side === 'bullish' ? 'an-up' : activeStock.side === 'bearish' ? 'an-down' : 'an-muted'}>
                 {pctText(pointerAt ? pointerAt.val : activeStock.changePct)}
@@ -1264,7 +1264,7 @@ function FlowInstrumentTile({
     >
       <div className="mf-ws-tile__top">
         <span className="mf-ws-tile__identity">
-          <SymbolMark symbol={stock.symbol} kind={stock.kind} variant="card" showTitle={false} />
+          <SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} variant="card" showTitle={false} />
           <span className="mf-ws-tile__sym" title={stock.name}>{stock.symbol}</span>
         </span>
         <span className="mf-ws-tile__rk">{stock.rank != null ? `#${stock.rank}` : 'Range'}</span>
@@ -1368,7 +1368,7 @@ function RankedTableView({
               >
                 <td className="is-left">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                    <SymbolMark symbol={stock.symbol} kind={stock.kind} variant="table" showTitle={false} />
+                    <SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} variant="table" showTitle={false} />
                     <b>{stock.symbol}</b>
                   </span>
                 </td>
@@ -1426,7 +1426,7 @@ function InstrumentDetailDrawer({
     <aside className="mf-ws__drawer" aria-label={`${stock.symbol} instrument details`}>
       <div className="an-card__head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-          <SymbolMark symbol={stock.symbol} kind={stock.kind} variant="detail" showTitle={false} />
+          <SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} variant="detail" showTitle={false} />
           <div style={{ minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{stock.symbol}</h3>
             <span className="an-note" style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

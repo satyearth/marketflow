@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { resetLogoRegistryForTests } from '@/services/underlyingLogos';
+import { loadUnderlyingLogos, resetLogoRegistryForTests, resolveLogoUrl } from '@/services/underlyingLogos';
 import { SymbolMark, symbolMonogram } from '@/components/ui/SymbolMark';
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   resetLogoRegistryForTests();
 });
 
@@ -65,6 +68,80 @@ describe('SymbolMark', () => {
 
     rerender(<SymbolMark symbol="INFY" variant="detail" />);
     expect(container.querySelector('.ui-symbol-mark')).toHaveStyle({ '--mark-size': '40px' });
+  });
+
+  it('reveals an already decoded image on mount without a second load event', () => {
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(80);
+    vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(24);
+    const { container } = render(<SymbolMark symbol="TCS" src="/brand/tcs.svg" />);
+    expect(container.firstChild).toHaveClass('has-art', 'is-wide');
+  });
+
+  it('drops old artwork immediately when a selector changes instruments', () => {
+    const { container, rerender } = render(<SymbolMark symbol="NSE:ABC" src="/nse.svg" />);
+    const first = container.querySelector('img')!;
+    fireEvent.load(first);
+    expect(container.firstChild).toHaveClass('has-art');
+    rerender(<SymbolMark symbol="BSE:ABC" src="/bse.svg" />);
+    expect(container.firstChild).not.toHaveClass('has-art');
+    expect(container.firstChild).toHaveTextContent('AB');
+    fireEvent.load(first);
+    expect(container.firstChild).not.toHaveClass('has-art');
+    fireEvent.load(container.querySelector('img')!);
+    expect(container.firstChild).toHaveClass('has-art');
+  });
+
+  it('shares one manifest retry and separates qualified symbols and kinds', async () => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockRejectedValueOnce(new Error('interrupted'))
+      .mockResolvedValue(Response.json({ TCS: { kind: 'stock', file: 'TCS.svg' } }));
+    vi.stubGlobal('fetch', request);
+    const first = loadUnderlyingLogos();
+    expect(loadUnderlyingLogos()).toBe(first);
+    await vi.advanceTimersByTimeAsync(250);
+    await first;
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(resolveLogoUrl({ symbol: 'nse:tcs-eq' })).toBe('/brand/underlyings/TCS.svg');
+    expect(resolveLogoUrl({ symbol: 'BSE:TCS' })).toContain('symbol=TCS&kind=stock&fallback=monogram&exch=BSE');
+    expect(resolveLogoUrl({ symbol: 'BSE:TCS', exch: 'NSE' })).toBeNull();
+    expect(resolveLogoUrl({ symbol: 'TCS', kind: 'index' })).toContain('kind=index');
+  });
+
+  it('uses the server during manifest outages and restores direct assets when the cooldown ends', async () => {
+    vi.useFakeTimers();
+    const request = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', request);
+    const pending = loadUnderlyingLogos();
+    await vi.advanceTimersByTimeAsync(1000);
+    await pending;
+    expect(resolveLogoUrl({ symbol: 'TCS' })).toContain('/api/logos/image');
+    await loadUnderlyingLogos();
+    expect(request).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(30_000);
+    request.mockResolvedValueOnce(Response.json({ TCS: { file: 'TCS.svg' } }));
+    await loadUnderlyingLogos();
+    expect(resolveLogoUrl({ symbol: 'TCS' })).toBe('/brand/underlyings/TCS.svg');
+  });
+
+  it('retries once without a refresh and keeps a monogram after repeated failure', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({})));
+    await loadUnderlyingLogos();
+    const { container } = render(<SymbolMark symbol="NIFTY" kind="index" exch="NSE" />);
+    const first = container.querySelector('img')!;
+    fireEvent.error(first);
+    expect(container.firstChild).toHaveTextContent('NF');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1499); });
+    expect(container.querySelector('img')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    const retry = container.querySelector('img')!;
+    expect(retry).toHaveAttribute('src', first.getAttribute('src'));
+    fireEvent.error(retry);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.firstChild).not.toHaveClass('has-art');
+    expect(resolveLogoUrl({ symbol: 'NIFTY', kind: 'index', exch: 'NSE' })).toContain('/api/logos/image');
   });
 
   it('resolves missing manifest symbols via /api/logos/image and memoizes failed symbols in sessionStorage', async () => {

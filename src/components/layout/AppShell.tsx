@@ -166,7 +166,7 @@ export function AppShell({ title, description, actions, children }: AppShellProp
             </span>
             <span className="wb-brand__text">
               <span className="wb-brand__name">MarketFlow</span>
-              <span className="wb-brand__sub">Indian F&amp;O Analytics</span>
+              <span className="wb-brand__sub">By Satyarth</span>
             </span>
           </Link>
           <button
@@ -206,7 +206,7 @@ export function AppShell({ title, description, actions, children }: AppShellProp
                 </span>
                 <span className="wb-brand__text">
                   <span className="wb-brand__name">MarketFlow</span>
-                  <span className="wb-brand__sub">Indian F&amp;O Analytics</span>
+                  <span className="wb-brand__sub">By Satyarth</span>
                 </span>
               </Link>
               <button

@@ -626,7 +626,7 @@ const DiagramTiles = memo(function DiagramTiles({ side, stocks, boxes, total }: 
             aria-label={`${stock.symbol}, ${side === 'bullish' ? 'up' : 'down'} ${pctText(Math.abs(stock.changePct ?? 0)).replace(/^\+/, '')}${spot ? ' on the spot' : ''}, ${buildUpText(stock)}, rank ${stock.rank} of ${total}`}>
             <TickFlash value={stock.changePct} />
             <span className="mf-tile__main">
-              <span className="mf-tile__id"><SymbolMark symbol={stock.symbol} kind={stock.kind} size={14} showTitle={false} className="mf-logo" /><span className="mf-tile__sym" data-ui-tip={stock.symbol} data-ui-tip-when="cut">{stock.symbol}</span></span>
+              <span className="mf-tile__id"><SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} size={14} showTitle={false} className="mf-logo" /><span className="mf-tile__sym" data-ui-tip={stock.symbol} data-ui-tip-when="cut">{stock.symbol}</span></span>
               <span className="mf-tile__row"><ChangeText value={stock.changePct} className="mf-tile__pct" /><BuildMark stock={stock} />{inline && <MiniProfile stock={stock} height={14} />}</span>
               {b.h >= 58 && <span className={`mf-tile__bu mf-tone is-${side}`}>{spot ? 'Spot only' : buildUpText(stock)}</span>}
               {b.h >= 72 && !spot && <Spark stock={stock} width={b.w - 46} height={12} />}
@@ -690,7 +690,7 @@ const TallTile = memo(function TallTile({ stock, side, box, loading = false }: {
       onClick={() => focus.togglePin(stock.symbol, 'card')}>
       <TickFlash value={stock.changePct} />
       <span className="mf-tall__head">
-        <span className="mf-tall__id"><SymbolMark symbol={stock.symbol} kind={stock.kind} size={18} showTitle={false} className="mf-logo" /><b className="mf-tall__sym">{stock.symbol}</b></span>
+        <span className="mf-tall__id"><SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} size={18} showTitle={false} className="mf-logo" /><b className="mf-tall__sym">{stock.symbol}</b></span>
         <span className="mf-tall__row"><ChangeText value={stock.changePct} /><DotMeter checks={stock.checks} /></span>
         <span className={`mf-tall__bu mf-tone is-${side}`}>{buildUpText(stock)}</span>
       </span>
@@ -736,7 +736,7 @@ const DiagramCard = memo(function DiagramCard({ stock, side, box, loading = fals
         onFocus={() => focus.hoverSymbol(stock.symbol, 'key')} onBlur={() => focus.hoverSymbol(null, 'key')}
         onClick={() => focus.togglePin(stock.symbol, 'card')}>
         <span className="mf-dgcard__left">
-          <span className="mf-dgcard__id"><SymbolMark symbol={stock.symbol} kind={stock.kind} size={22} showTitle={false} className="mf-logo" /><b>{stock.symbol}</b>{loading && <span className="mf-demo" data-ui-tip="Spot only: reading this stock's future…">Loading</span>}<small>{stock.sectorLabel}</small></span>
+          <span className="mf-dgcard__id"><SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} size={22} showTitle={false} className="mf-logo" /><b>{stock.symbol}</b>{loading && <span className="mf-demo" data-ui-tip="Spot only: reading this stock's future…">Loading</span>}<small>{stock.sectorLabel}</small></span>
           <span className="mf-dgcard__badges">
             <span className={`mf-badge is-${side}`}>{side === 'bullish' ? 'Bullish' : 'Bearish'}</span>
             <Ring held={held} counted={counted} />

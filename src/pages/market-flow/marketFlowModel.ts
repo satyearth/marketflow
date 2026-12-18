@@ -114,6 +114,7 @@ export function oiProfile(series: Pick<ContractSeries, 'quotes' | 'spot'>, perSi
 
 export interface FlowStock {
   symbol: string;
+  exch?: string;
   name: string;
   kind: 'index' | 'stock';
   sector: string;
@@ -439,7 +440,7 @@ export function buildMarketFlow(
     const zoneRead = side && side !== 'rangebound' ? readZone(candles, side) : { zone: null, note: null };
     const sector = item.kind === 'index' ? INDEX_SECTOR : item.sector ?? 'other';
     partial.push({
-      symbol: item.symbol, name: item.name, kind: item.kind, sector,
+      symbol: item.symbol, exch: item.exch, name: item.name, kind: item.kind, sector,
       sectorLabel: item.kind === 'index' ? 'Indices' : sectorLabels[sector] ?? (item.sector ? sector : 'Other'),
       lot: series.lot, expiry: series.expiry, spot: series.spot, prevClose: series.spotPrevClose, spotChangePct,
       fut, futDay, futHour, futQuarter, futures: futuresState,

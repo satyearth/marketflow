@@ -81,7 +81,7 @@ export function FlowPopup({ flow, mode }: FlowPopupProps) {
   return (
     <div className={`mf-popup ${where} ${toneOf(stock)}${shown.pinned ? ' is-pinned' : ''}`} role={shown.pinned ? 'dialog' : 'tooltip'} aria-label={`${stock.symbol} in detail`}>
       <header className="mf-popup__head">
-        <SymbolMark symbol={stock.symbol} kind={stock.kind} size={30} showTitle={false} className="mf-logo mf-popup__logo" />
+        <SymbolMark symbol={stock.symbol} kind={stock.kind} exch={stock.exch} size={30} showTitle={false} className="mf-logo mf-popup__logo" />
         <span className="mf-popup__id">
           <b>{stock.symbol}</b>
           <span>{stock.name}{stock.kind === 'stock' ? ` · ${stock.sectorLabel}` : ' · Index'}</span>

@@ -277,7 +277,7 @@ export function OiAnalyticsPage({ universe }: OiAnalyticsPageProps) {
           <section className="an-drawer" aria-label={`${selectedStock.symbol} OI detail`}>
             <div className="an-card__head">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                <SymbolMark symbol={selectedStock.symbol} kind={selectedStock.kind} variant="detail" showTitle={false} />
+                <SymbolMark symbol={selectedStock.symbol} kind={selectedStock.kind} exch={selectedStock.exch} variant="detail" showTitle={false} />
                 <h3 style={{ margin: 0 }}>{selectedStock.symbol} ({selectedStock.sectorLabel}) — {classifyOiRow(selectedStock) === 'INSUFFICIENT' ? 'Insufficient data' : buildUpWord(selectedStock.buildUp)}</h3>
               </div>
               <Button size="S" intent="secondary" onClick={() => setSelectedSymbol(null)}>Close</Button>

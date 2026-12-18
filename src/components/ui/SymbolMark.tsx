@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
+  clearLogoFailure,
   loadUnderlyingLogos,
+  logoIdentity,
+  logoRetryDelay,
   rememberLogoFailure,
   resolveLogoUrl,
 } from '@/services/underlyingLogos';
@@ -62,7 +65,23 @@ interface SymbolMarkProps {
   className?: string;
 }
 
-export function SymbolMark({
+export function SymbolMark(props: SymbolMarkProps) {
+  // Remount only when the instrument changes. Never clear a synchronous cache hit
+  // in a passive effect after the browser has already delivered its load event.
+  const { symbol, exch } = logoIdentity(props);
+  return (
+    <InstrumentMark
+      key={JSON.stringify([symbol, exch, props.kind, props.isin, props.src])}
+      {...props}
+      symbol={symbol}
+      exch={exch}
+      label={props.symbol}
+    />
+  );
+}
+
+function InstrumentMark({
+  label,
   symbol,
   kind = 'stock',
   variant,
@@ -72,44 +91,43 @@ export function SymbolMark({
   src,
   showTitle = true,
   className = '',
-}: SymbolMarkProps) {
+}: SymbolMarkProps & { label: string }) {
   const monogram = symbolMonogram(symbol);
   const resolvedSize = size ?? (variant ? SYMBOL_MARK_SIZES[variant] : SYMBOL_MARK_SIZES.table);
   const variantClass = variant ? ` is-${variant}` : '';
 
-  const [held, setHeld] = useState<string | null>(() =>
-    src ? null : resolveLogoUrl({ symbol, kind, exch, isin }),
-  );
-  const [failed, setFailed] = useState(false);
+  const [art, setArt] = useState(() => src || resolveLogoUrl({ symbol, kind, exch, isin }));
   const [loaded, setLoaded] = useState(false);
   const [wide, setWide] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const image = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    if (src) {
-      setFailed(false);
-      setLoaded(false);
-      setWide(false);
-      return;
-    }
+    if (src || art || attempt > 1) return;
     let cancelled = false;
-    setFailed(false);
-    setLoaded(false);
-    setWide(false);
-    setHeld(resolveLogoUrl({ symbol, kind, exch, isin }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const opts = { symbol, kind, exch, isin };
     void loadUnderlyingLogos().then(() => {
-      if (!cancelled) {
-        setHeld(resolveLogoUrl({ symbol, kind, exch, isin }));
-      }
+      if (cancelled) return;
+      const delay = logoRetryDelay(opts);
+      if (!delay) setArt(resolveLogoUrl(opts));
+      else timer = setTimeout(() => {
+        setAttempt(1);
+        setArt(resolveLogoUrl(opts, true));
+      }, delay);
     });
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [symbol, kind, exch, isin, src]);
+  }, [art, attempt, symbol, kind, exch, isin, src]);
 
-  const art = failed ? null : (src ?? held);
-
-  useEffect(() => {
-    setLoaded(false);
+  useLayoutEffect(() => {
+    const img = image.current;
+    if (img?.complete && img.naturalWidth > 0) {
+      setWide(img.naturalWidth / img.naturalHeight > 1.6);
+      setLoaded(true);
+    }
   }, [art]);
 
   return (
@@ -117,23 +135,27 @@ export function SymbolMark({
       className={`ui-symbol-mark is-${kind}${variantClass}${art && loaded ? ' has-art' : ''}${wide ? ' is-wide' : ''}${className ? ` ${className}` : ''}`}
       style={{ ['--mark-size' as string]: `${resolvedSize}px` }}
       role="img"
-      aria-label={symbol}
-      title={showTitle ? symbol : undefined}
+      aria-label={label}
+      title={showTitle ? label : undefined}
     >
       <span className="ui-symbol-mark__text" aria-hidden="true">{monogram}</span>
       {art && (
         <img
           className="ui-symbol-mark__art"
+          ref={image}
           src={art}
           alt=""
           aria-hidden="true"
           loading="lazy"
           decoding="async"
           onError={() => {
-            if (!src) rememberLogoFailure({ symbol, kind, exch });
-            setFailed(true);
+            if (!src) rememberLogoFailure({ symbol, kind, exch }, attempt > 0);
+            setArt(null);
+            setAttempt(attempt + 1);
+            setLoaded(false);
           }}
           onLoad={event => {
+            if (!src) clearLogoFailure({ symbol, kind, exch });
             const image = event.currentTarget;
             if (image.naturalWidth && image.naturalHeight) {
               setWide(image.naturalWidth / image.naturalHeight > 1.6);

@@ -151,6 +151,14 @@ export function createOrderFlowServer(options = {}) {
   const BRAND_DIR = options.brandDir ?? path.join(ROOT, 'public/brand/underlyings');
   const logoService = options.logoService ?? createLogoService({
     brandDir: BRAND_DIR,
+    // Older Flow cards cached unqualified symbols. Reuse them only when both
+    // the shipped catalogue and the active provider identify the same listing.
+    allowLegacyCache: (symbol, kind, exch) => {
+      const original = catalogueBySymbol.get(symbol);
+      const current = bySymbol.get(symbol);
+      return original?.exch === exch && original.kind === kind && current?.exch === exch && current.kind === kind;
+    },
+    isAmbiguous: symbol => bySymbol.get(symbol) === null,
     cacheDir: path.join(DATA_DIR, 'logo-cache'),
     apiOrigin: options.logoApiOrigin ?? (env.MF_LOGO_API_ORIGIN || undefined),
     allowInsecureOriginForTest: Boolean(options.allowInsecureLogoOriginForTest),
@@ -170,6 +178,7 @@ export function createOrderFlowServer(options = {}) {
     for (const u of list) index.set(u.symbol, index.has(u.symbol) ? null : u);
     return index;
   }
+  const catalogueBySymbol = indexSymbols(fallbackUniverse);
   let bySymbol = indexSymbols(universe);
   const clientSymbol = u => bySymbol.get(u.symbol) ? u.symbol : u.exch + ':' + u.symbol;
   const encode = (u, chain, at) => encodeSeries({ ...u, symbol: clientSymbol(u) }, chain, at);

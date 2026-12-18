@@ -3,10 +3,9 @@
  *
  * Resolution priority:
  *   1. Verified local asset under public/brand/underlyings/
- *   2. Fresh valid image in <dataDir>/logo-cache/
+ *   2. Valid image in <dataDir>/logo-cache/ (refresh expired artwork in the background)
  *   3. Trusted external provider (https://api.dharun.dev) — optional, cached on disk
- *   4. Stale cached disk copy if upstream is offline / unavailable
- *   5. Graceful miss (404) so the UI renders a crisp symbol-initial fallback
+ *   4. Graceful miss (404 or optional 204) so the UI renders a crisp symbol-initial fallback
  *
  * Security: strict origin allowlist, manual redirect rejection, bounded payload sizes,
  * magic-byte MIME verification, active SVG content rejection, safe cache filenames,
@@ -173,7 +172,7 @@ function cacheKeyParts(symbol, kind, exch) {
   return `${kind}__${exch || 'ANY'}__${safeSym}__${hash}`;
 }
 
-function buildCandidateRequests(apiOrigin, { symbol, kind, exch, isin }) {
+function buildCandidateRequests(apiOrigin, { symbol, kind, exch, isin, ambiguous }) {
   const candidates = [];
   const seen = new Set();
   const push = url => {
@@ -197,11 +196,11 @@ function buildCandidateRequests(apiOrigin, { symbol, kind, exch, isin }) {
       push(`${apiOrigin}/v1/logos/${encodeURIComponent(`${exch}:${a}`)}?fallback=none`);
     }
   }
-  push(`${apiOrigin}/v1/logos/${encodeURIComponent(symbol)}?fallback=none`);
+  if (!ambiguous) push(`${apiOrigin}/v1/logos/${encodeURIComponent(symbol)}?fallback=none`);
   if (isin && VALID_ISIN_RE.test(isin)) {
     push(`${apiOrigin}/v1/logos/${encodeURIComponent(isin)}?fallback=none`);
   }
-  for (const a of symAliases.slice(1)) {
+  for (const a of ambiguous ? [] : symAliases.slice(1)) {
     push(`${apiOrigin}/v1/logos/${encodeURIComponent(a)}?fallback=none`);
   }
   return candidates;
@@ -243,24 +242,32 @@ export function createLogoService(options = {}) {
     else activeRemote = Math.max(0, activeRemote - 1);
   }
 
+  let manifestCache;
   function loadManifest() {
+    if (manifestCache) return manifestCache;
     if (!brandDir) return {};
     try {
       const p = path.join(brandDir, 'manifest.json');
       if (!fs.existsSync(p)) return {};
       const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-      return parsed && typeof parsed === 'object' ? parsed : {};
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) manifestCache = parsed;
+      return manifestCache ?? {};
     } catch {
       return {};
     }
   }
 
-  function resolveLocalAsset(symbol, kind) {
+  function matchingEntry(manifest, symbol, kind, exch) {
+    const entry = manifest[symbol];
+    if (!entry || typeof entry.file !== 'string' || (entry.kind ?? 'stock') !== kind) return null;
+    return !exch || (entry.exch ?? 'NSE') === exch ? entry : null;
+  }
+
+  function resolveLocalAsset(symbol, kind, exch) {
     if (!brandDir) return null;
     const manifest = loadManifest();
-    const entry = manifest[symbol];
-    if (!entry || typeof entry.file !== 'string') return null;
-    if (kind === 'index' && entry.kind && entry.kind !== 'index') return null;
+    const entry = matchingEntry(manifest, symbol, kind, exch);
+    if (!entry) return null;
     const full = inside(brandDir, entry.file);
     if (!full || !fs.existsSync(full)) return null;
     try {
@@ -299,6 +306,11 @@ export function createLogoService(options = {}) {
     } catch {
       return null;
     }
+  }
+
+  function cachedLogo(keyStem, symbol, kind, exch) {
+    return readCachedAsset(keyStem) ?? (exch && options.allowLegacyCache?.(symbol, kind, exch)
+      ? readCachedAsset(cacheKeyParts(symbol, kind, '')) : null);
   }
 
   function writeDiskCache(keyStem, payload) {
@@ -348,10 +360,11 @@ export function createLogoService(options = {}) {
         return { kind: 'invalid', status: response.status };
       }
       if (response.status === 429) {
-        const ra = Number(response.headers.get('retry-after'));
-        return { kind: 'rate_limited', retryAfterMs: Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, negativeTtlMs) : negativeTtlMs };
+        const header = response.headers.get('retry-after') ?? '';
+        const retryMs = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now();
+        return { kind: 'rate_limited', retryAfterMs: retryMs > 0 ? Math.min(retryMs, negativeTtlMs) : 1000 };
       }
-      if (response.status === 404) return { kind: 'miss' };
+      if (response.status === 404 || response.status === 204) return { kind: 'miss' };
       if (!response.ok) return { kind: 'error', status: response.status };
 
       if (response.headers.get('x-logo-fallback') === 'monogram' || response.headers.get('x-logo-known') === 'false') {
@@ -384,24 +397,31 @@ export function createLogoService(options = {}) {
     const kind = normalizeKind(rawKind);
     const exch = normalizeExch(rawExch);
     const isin = typeof rawIsin === 'string' && VALID_ISIN_RE.test(rawIsin.trim().toUpperCase()) ? rawIsin.trim().toUpperCase() : '';
-    const allowRemote = remote !== undefined ? Boolean(remote) : enableRemote;
+    const allowRemote = enableRemote && remote !== false;
+    const ambiguous = options.isAmbiguous?.(symbol);
+    if (ambiguous && !exch) return { ok: false, status: 'unavailable' };
 
     // Priority 1: Verified existing local asset
-    const local = resolveLocalAsset(symbol, kind);
+    const local = resolveLocalAsset(symbol, kind, exch);
     if (local) return local;
 
     const keyStem = cacheKeyParts(symbol, kind, exch);
-    const cached = readCachedAsset(keyStem);
+    const cached = cachedLogo(keyStem, symbol, kind, exch);
     const ageMs = cached ? now() - Number(cached.meta.fetchedAt || 0) : Infinity;
 
     // Priority 2: Valid locally cached logo
-    if (cached && !refresh && ageMs >= 0 && ageMs < cacheTtlMs) {
-      return { ok: true, buffer: cached.buffer, mime: cached.mime, source: 'disk-cache', file: cached.meta.file };
+    if (cached && !refresh) {
+      const stale = ageMs < 0 || ageMs >= cacheTtlMs;
+      if (stale && allowRemote && !inflight.has(keyStem)) {
+        // Keep a validated image visible while its replacement downloads.
+        void resolve({ symbol, kind, exch, isin, refresh: true }).catch(() => {});
+      }
+      return { ok: true, buffer: cached.buffer, mime: cached.mime, source: stale ? 'disk-stale' : 'disk-cache', file: cached.meta.file };
     }
 
     // Negative cache check (skip hammering upstream after a recent miss/rate-limit)
-    const meta = readDiskMeta(keyStem);
-    if (!refresh && meta && meta.status !== 'ok') {
+    const meta = !refresh && readDiskMeta(keyStem);
+    if (meta && meta.status !== 'ok') {
       const cooldown = Number(meta.retryAfterMs || negativeTtlMs);
       const missAge = now() - Number(meta.fetchedAt || 0);
       if (missAge >= 0 && missAge < cooldown) {
@@ -414,16 +434,21 @@ export function createLogoService(options = {}) {
       return { ok: false, status: 'unavailable' };
     }
 
-    const dedupeKey = `${keyStem}:${refresh ? 'r' : 'c'}`;
-    if (inflight.has(dedupeKey)) return inflight.get(dedupeKey);
+    if (inflight.has(keyStem)) return inflight.get(keyStem);
 
     const task = (async () => {
-      const urls = buildCandidateRequests(apiOrigin, { symbol, kind, exch, isin });
+      const urls = buildCandidateRequests(apiOrigin, { symbol, kind, exch, isin, ambiguous });
       let sawError = false;
       let rateLimitedMs = 0;
 
       for (const url of urls) {
-        const res = await fetchRemoteCandidate(url, kind);
+        let res = await fetchRemoteCandidate(url, kind);
+        // Back off outside the worker pool. Retry only an interrupted or busy
+        // upstream, never a missing logo, unsafe payload or redirect.
+        if (res.kind === 'error' && (!res.status || res.status === 408 || res.status >= 500)) {
+          await new Promise(resolve => setTimeout(resolve, 350));
+          res = await fetchRemoteCandidate(url, kind);
+        }
         if (res.kind === 'ok') {
           writeDiskCache(keyStem, { status: 'ok', mime: res.mime, buffer: res.buffer, sourceUrl: res.sourceUrl });
           return { ok: true, buffer: res.buffer, mime: res.mime, source: 'remote-cached' };
@@ -434,6 +459,7 @@ export function createLogoService(options = {}) {
         }
         if (res.kind === 'error') {
           sawError = true;
+          break;
         }
       }
 
@@ -451,11 +477,11 @@ export function createLogoService(options = {}) {
       return { ok: false, status: 'unavailable', source: 'remote' };
     })();
 
-    inflight.set(dedupeKey, task);
+    inflight.set(keyStem, task);
     try {
       return await task;
     } finally {
-      inflight.delete(dedupeKey);
+      inflight.delete(keyStem);
     }
   }
 
@@ -478,8 +504,8 @@ export function createLogoService(options = {}) {
       const exch = normalizeExch(u?.exch);
       summary[kind === 'index' ? 'indices' : 'stocks'].total += 1;
 
-      const entry = manifest[symbol];
-      const full = entry && typeof entry.file === 'string' && (kind !== 'index' || !entry.kind || entry.kind === 'index')
+      const entry = matchingEntry(manifest, symbol, kind, exch);
+      const full = entry
         ? inside(brandDir, entry.file)
         : null;
       if (full && fs.existsSync(full)) {
@@ -489,7 +515,7 @@ export function createLogoService(options = {}) {
       }
 
       const keyStem = cacheKeyParts(symbol, kind, exch);
-      const cached = readCachedAsset(keyStem);
+      const cached = cachedLogo(keyStem, symbol, kind, exch);
       if (cached) {
         summary.diskCached += 1;
         summary[kind === 'index' ? 'indices' : 'stocks'].diskCached += 1;

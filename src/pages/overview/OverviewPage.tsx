@@ -249,7 +249,7 @@ export function OverviewPage({ universe }: OverviewPageProps) {
                   {leaders.priceGainers.map(s => (
                     <div key={s.symbol} className="ov-leader-row">
                       <Link to={`/option-chain?symbol=${encodeURIComponent(s.symbol)}`} className="ov-leader-sym">
-                        <SymbolMark symbol={s.symbol} kind={s.kind} variant="table" showTitle={false} />
+                        <SymbolMark symbol={s.symbol} kind={s.kind} exch={s.exch} variant="table" showTitle={false} />
                         <span>{s.symbol}</span>
                       </Link>
                       <span className="num an-up" style={{ fontWeight: 600 }}>{fmtSignedPct(s.changePct, 2)}</span>
@@ -263,7 +263,7 @@ export function OverviewPage({ universe }: OverviewPageProps) {
                   {leaders.priceLosers.map(s => (
                     <div key={s.symbol} className="ov-leader-row">
                       <Link to={`/option-chain?symbol=${encodeURIComponent(s.symbol)}`} className="ov-leader-sym">
-                        <SymbolMark symbol={s.symbol} kind={s.kind} variant="table" showTitle={false} />
+                        <SymbolMark symbol={s.symbol} kind={s.kind} exch={s.exch} variant="table" showTitle={false} />
                         <span>{s.symbol}</span>
                       </Link>
                       <span className="num an-down" style={{ fontWeight: 600 }}>{fmtSignedPct(s.changePct, 2)}</span>
@@ -280,7 +280,7 @@ export function OverviewPage({ universe }: OverviewPageProps) {
                   {leaders.oiGainers.slice(0, 3).map(s => (
                     <div key={s.symbol} className="ov-leader-row">
                       <Link to={`/option-chain?symbol=${encodeURIComponent(s.symbol)}`} className="ov-leader-sym">
-                        <SymbolMark symbol={s.symbol} kind={s.kind} variant="table" showTitle={false} />
+                        <SymbolMark symbol={s.symbol} kind={s.kind} exch={s.exch} variant="table" showTitle={false} />
                         <span>{s.symbol}</span>
                       </Link>
                       <span className="ov-oi-meta">
@@ -300,7 +300,7 @@ export function OverviewPage({ universe }: OverviewPageProps) {
                   {leaders.oiLosers.slice(0, 3).map(s => (
                     <div key={s.symbol} className="ov-leader-row">
                       <Link to={`/option-chain?symbol=${encodeURIComponent(s.symbol)}`} className="ov-leader-sym">
-                        <SymbolMark symbol={s.symbol} kind={s.kind} variant="table" showTitle={false} />
+                        <SymbolMark symbol={s.symbol} kind={s.kind} exch={s.exch} variant="table" showTitle={false} />
                         <span>{s.symbol}</span>
                       </Link>
                       <span className="ov-oi-meta">
