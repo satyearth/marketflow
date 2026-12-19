@@ -2,8 +2,8 @@
  * A recorded real session, replayed live: real futures minute by minute, real
  * option chains, no keys needed.
  *
- * Reads data/recorded/<date>.json.gz (written by `npm run record`; the repo
- * ships a sample). MF_RECORDED_DATE picks the session; the newest otherwise.
+ * Reads local data/recorded/<date>.json.gz files written by `npm run record`.
+ * MF_RECORDED_DATE picks the session, or the newest one by default.
  * The session is replayed in real time from 09:20 to 15:30 and round again,
  * like the demo market, so the board always moves.
  *

@@ -2,14 +2,9 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-// @ts-expect-error Local ESM plugin is intentionally authored in JavaScript.
-import widgetScope from './scripts/postcss-widget-scope.mjs';
-// @ts-expect-error Local ESM plugin is intentionally authored in JavaScript.
-import bucketSelectors from './scripts/postcss-bucket-selectors.mjs';
 
 export default defineConfig({
   plugins: [react()],
-  css: { postcss: { plugins: [widgetScope(), bucketSelectors()] } },
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
   build: {
     rollupOptions: {

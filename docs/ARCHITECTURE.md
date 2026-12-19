@@ -1,48 +1,31 @@
-# MarketFlow Architecture
+# MarketFlow architecture
 
-## System Overview
+## Runtime
 
-MarketFlow uses a local-first two-tier architecture running entirely on the user's machine (`127.0.0.1` by default):
+The installer (`scripts/install.mjs`) checks Node and npm, installs locked dependencies, builds the React app and creates `server/data/`. Re-running it preserves saved configuration.
 
-```text
-Browser UI (React 19 + Vite + TypeScript SPA)
-   │  REST (GET market/chain/futures/instruments/logos + CSRF-protected /api/config*)
-   ▼
-Local Node.js HTTP Server (server/index.mjs :8787)
-   ├── Config & Key Custody   ──► server/configStore.mjs (server/data/config.enc.json + .config.key)
-   ├── Collector & Caches     ──► 1m snapshots, 30s chains, 60s futures, session expiry ladders
-   ├── Logo Service           ──► server/logos.mjs (public/brand/underlyings -> disk cache -> api.dharun.dev)
-   └── Provider Adapters      ──► demo | recorded | archive | upstox | http
-```
+`scripts/launch.mjs` serves `dist/` and the API together on loopback. It checks `.launcher.lock` and `/api/status`, reuses a running instance and searches for a free port if 8787 is occupied. Restart validates the instance ID and PID before requesting shutdown. Ctrl+C closes the server and removes its lock.
 
-## Frontend Architecture (`src/`)
+## Browser
 
-- **Routing & Shell:** `BrowserRouter` (`src/app/main.tsx`) + lazy-loaded route splitting (`src/app/App.tsx`) wrapped in `WorkspaceLayout` / `AppShell` (`src/components/layout/WorkspaceLayout.tsx`, `AppShell.tsx`).
-- **9 Application Routes:**
-  1. `/overview` — Index derivatives grid, directional breadth, build-up matrix, leaders, sector summary (`src/pages/overview/OverviewPage.tsx`)
-  2. `/market-flow` — Individual-instrument fan chart (`FlowFanChart`), sector leadership, ranked flow tiles, table view, and detail drawer (`src/pages/market-flow/`)
-  3. `/sectors` — Equity sector median ranking separating benchmark indices (`src/pages/sectors/SectorsPage.tsx`)
-  4. `/option-chain` — Complete-chain analytics, sticky CE/Strike/PE table, 6 analytics charts and the Strategy Payoff Calculator chart (`src/pages/option-chain/`)
-  5. `/futures` — Near/Next/Far scanner, basis, carry, rollover tracker, and candlestick charts (`src/pages/futures/`)
-  6. `/open-interest` — Build-up scanner, 4-quadrant scatter, gainers/losers, and sector OI breakdown (`src/pages/open-interest/`)
-  7. `/setup` — Broker-neutral onboarding (`Demo Mode` vs `Your Own API`), connection test, disconnect, and credential removal (`src/pages/setup/ApiSetupPage.tsx`)
-  8. `/settings` — Density, number formatting (`Lakh/Cr` vs `K/M`), default filters, and local reset (`src/pages/settings/SettingsPage.tsx`)
-  9. `/help` — Beginner-friendly searchable accordion covering installation, API setup, derivatives concepts, provenance, and troubleshooting (`src/pages/help/HelpPage.tsx`)
-- **Design System:** Light-only Ledger Slate tokens (`#2563EB` accent, `#F8FAFC` background, `#FFFFFF` cards/sidebar, `#E2E8F0` borders, `#15803D` positive, `#B91C1C` negative) centralized in `src/styles/design-system.css` and `src/styles/analytics.css`.
-- **Client Request Lifecycle:** `sharedFetch()` (`src/services/requestCache.ts`) deduplicates concurrent GET requests while isolating per-caller `AbortSignal`s; `saveConfig` / `deleteConfig` fire `orderflow:provider-changed` and clear request caches cleanly.
+`src/app/App.tsx` loads nine routes through React Router. The root redirects to `/overview`. Without a configured provider, market pages redirect to `/setup`.
 
-## Backend Architecture (`server/`)
+| Routes | Responsibility |
+| --- | --- |
+| `/overview`, `/market-flow`, `/sectors` | Breadth, instrument trajectories and equity sector rankings |
+| `/option-chain`, `/futures`, `/open-interest` | Contracts, expiry payoff, rollover and positioning |
+| `/setup`, `/settings`, `/help` | Provider management, local preferences and guidance |
 
-- **Collector & On-Demand APIs (`server/index.mjs`):**
-  - Background collector builds the nearest live expiry market file (`/api/market`, compact schema encoded via `server/marketFile.mjs`) across supported F&O instruments (`WORKERS = 8`) and stores 1-minute intraday snapshots under `server/data/<providerId>/<YYYY-MM-DD>/` for 15m/1h lookbacks.
-  - On-demand endpoints serve `GET /api/chain/:symbol` (`30s` TTL cache keyed by `${u.exch}|${symbol}|${expiry}`) and `GET /api/futures` (`1–25` batched symbols) + `GET /api/futures/:symbol` (`60s` TTL cache keyed by `${u.exch}|${symbol}|${session}`).
-  - When two exchanges list the same symbol, the instruments and market endpoints expose exchange-prefixed identifiers such as `NSE:ABC` and `BSE:ABC`. An ambiguous unqualified request cannot select an exchange. Exchange-qualified resolution (`findUnderlying(symbol, exch)` via `${u.exch}:${u.symbol}`) prevents same-symbol collisions between NSE and BSE derivatives.
-  - `switchProvider(cfg)` increments `buildEpoch` to abort in-flight workers cleanly and clears `ladderCache`, `futuresCache`, and `chainCache`.
-- **Dynamic Instrument Discovery:** On `init()`, providers may expose `instruments()` (`upstox`, `demo`, `recorded`, `archive`, optional `MF_HTTP_INSTRUMENTS`), falling back cleanly to `public/underlyings.json` and marking unavailable instruments `supported: false`.
-- **Logo Resolution (`server/logos.mjs`):** Local-first resolution checks `public/brand/underlyings/manifest.json` -> `<dataDir>/logo-cache/` -> `https://api.dharun.dev` (4 concurrent workers, 15m negative cache, magic-byte & SVG active-content validation) -> crisp symbol monogram fallback.
-- **Session Calendar (`src/domain/marketSession.ts`):** Shared between server and browser so IST timestamps (`UTC+05:30`), weekends, NSE holidays (mapped through 2027), Closing Auction (`15:40` post-`2026-08-03`), and expiry rollover cutoffs stay synchronized.
+Shared layout lives in `src/components/layout/` and theme tokens in `src/styles/design-system.css`. Market Flow renders `MarketFlowWorkspace`. Only the board regression suite imports the older board in `legacy/`.
 
-## Runtime Lifecycle (`scripts/install.mjs`, `scripts/launch.mjs`)
+`src/services/requestCache.ts` shares concurrent reads while allowing each caller to cancel. Configuration changes trigger `orderflow:provider-changed` and refresh the instrument list.
 
-1. `install.mjs` verifies `Node.js >= 22.18.0` + `npm`, runs `npm ci`, builds `dist/`, and prepares `server/data/` without modifying existing `config.enc.json`.
-2. `launch.mjs` checks runtime dependencies, cleans stale `.launcher.lock` files from dead PIDs, prevents duplicate instances via `/api/status` probing, falls back cleanly if `8787` is occupied, starts the local HTTP server, opens the user's browser, and removes `.launcher.lock` cleanly on `SIGINT`/`SIGTERM`.
+## Server
+
+`server/index.mjs` initializes the [provider](PROVIDERS.md), discovers instruments and uses `public/underlyings.json` as a reference list. An instrument can be listed but unsupported. Resolve ambiguous symbols by exchange, for example `NSE:ABC`.
+
+- Eight workers collect nearest-expiry snapshots for `/api/market`. The compact format lives in `server/marketFile.mjs`. Minute snapshots go under `server/data/<provider>/<date>/` by default.
+- `/api/chain/:symbol` caches by exchange, symbol and expiry for 30 seconds. `/api/futures/:symbol` caches by exchange, symbol and session for 60 seconds. `/api/futures` accepts batches of up to 25 symbols.
+- Switching providers invalidates in-flight builds and clears expiry, chain and futures caches.
+- The browser and server share IST session boundaries in `src/domain/marketSession.ts`. Review exchange calendars annually. The 2027 holiday entries are provisional.
+- See [security](SECURITY.md) for configuration and logo handling and [financial validation](FINANCIAL_VALIDATION.md) for calculations.
