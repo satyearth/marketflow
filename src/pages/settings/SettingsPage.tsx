@@ -13,18 +13,20 @@ interface SettingsPageProps {
   universe: Underlying[];
 }
 
+function readLocalStorageKeys(): string[] {
+  try {
+    return Object.keys(localStorage).filter(k => k.startsWith('wb:') || k.startsWith('orderFlow:') || k.startsWith('mf-')).sort();
+  } catch {
+    return [];
+  }
+}
+
 export function SettingsPage({ universe }: SettingsPageProps) {
   const prefs = usePreferences();
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const localKeys = useMemo(() => {
-    try {
-      return Object.keys(localStorage).filter(k => k.startsWith('wb:') || k.startsWith('orderFlow:') || k.startsWith('mf-')).sort();
-    } catch {
-      return [];
-    }
-  }, [prefs]);
+  const localKeys = readLocalStorageKeys();
 
   const supportedInstruments = useMemo(
     () => universe.filter(u => u.supported !== false),

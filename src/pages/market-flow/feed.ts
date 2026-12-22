@@ -282,14 +282,15 @@ export function useFuturesFeed(symbols: readonly string[], enabled: boolean, sta
   }, [enabled, status]);
 
   useEffect(() => {
-    if (!enabled || !symbols.length) return undefined;
+    const list = key ? key.split(',') : [];
+    if (!enabled || !list.length) return undefined;
     let cancelled = false;
     const controller = new AbortController();
     // Put NIFTY in its own leading batch so the reference line lands immediately, then chunk the rest.
     const batches: string[][] = [];
     let start = 0;
-    if (symbols[0] === 'NIFTY') { batches.push(['NIFTY']); start = 1; }
-    for (let i = start; i < symbols.length; i += BATCH_SIZE) batches.push(symbols.slice(i, i + BATCH_SIZE));
+    if (list[0] === 'NIFTY') { batches.push(['NIFTY']); start = 1; }
+    for (let i = start; i < list.length; i += BATCH_SIZE) batches.push(list.slice(i, i + BATCH_SIZE));
     let cursor = 0;
     if (tick === 0) setDone(0);
     const readBatch = async (batch: string[]) => {
@@ -333,7 +334,6 @@ export function useFuturesFeed(symbols: readonly string[], enabled: boolean, sta
     const worker = async () => { while (cursor < batches.length && !cancelled) await readBatch(batches[cursor++]); };
     void Promise.all(Array.from({ length: Math.min(BATCH_WORKERS, batches.length) }, worker));
     return () => { cancelled = true; controller.abort(); };
-    // `key` stands for the symbol list.
   }, [key, enabled, session, tick]);
 
   return { series, failed, read: tick === 0 ? Math.min(done, symbols.length) : symbols.length, total: symbols.length, session };

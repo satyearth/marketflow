@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowsClockwise, DownloadSimple, SlidersHorizontal } from '@phosphor-icons/react';
 import { ChartCard, PageContainer, TableContainer, Toolbar, WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
@@ -61,6 +61,8 @@ export function FuturesPage({ universe }: FuturesPageProps) {
   const [loadingFutures, setLoadingFutures] = useState(false);
   const [futuresTick, setFuturesTick] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = useState<string>(() => params.get('symbol')?.toUpperCase() || prefs.defaultSymbol || 'NIFTY');
+  const selectedSymbolRef = useRef(selectedSymbol);
+  selectedSymbolRef.current = selectedSymbol;
   const paramSymbol = params.get('symbol')?.toUpperCase() || '';
 
   useEffect(() => {
@@ -94,8 +96,9 @@ export function FuturesPage({ universe }: FuturesPageProps) {
     setLoadingFutures(true);
     const controller = new AbortController();
     const rawSyms = scopedUniverse.map(u => u.symbol);
-    const syms = selectedSymbol && rawSyms.includes(selectedSymbol)
-      ? [selectedSymbol, ...rawSyms.filter(s => s !== selectedSymbol)]
+    const preferred = selectedSymbolRef.current;
+    const syms = preferred && rawSyms.includes(preferred)
+      ? [preferred, ...rawSyms.filter(s => s !== preferred)]
       : rawSyms;
     const batches: string[][] = [];
     for (let i = 0; i < syms.length; i += 20) batches.push(syms.slice(i, i + 20));

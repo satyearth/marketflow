@@ -107,7 +107,11 @@ export function loadUnderlyings(force = false): Promise<Underlying[]> {
       );
 
       if (valid.length === 0) {
-        const legacy = raw.some((u: any) => u && u.scrip !== undefined && u.apiKey === undefined);
+        const legacy = raw.some((u: unknown) => {
+          if (!u || typeof u !== 'object') return false;
+          const entry = u as { scrip?: unknown; apiKey?: unknown };
+          return entry.scrip !== undefined && entry.apiKey === undefined;
+        });
         throw new Error(
           raw.length === 0
             ? 'underlyings.json: no entries'
