@@ -55,7 +55,10 @@ async function download(exch, date) {
   if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const response = await fetch(SOURCES[exch](date), { headers: { 'User-Agent': UA, Accept: '*/*' } });
+      const response = await fetch(SOURCES[exch](date), {
+        headers: { 'User-Agent': UA, Accept: '*/*' },
+        signal: AbortSignal.timeout(30_000),
+      });
       if (response.status === 404) return null; // a holiday or not published yet
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const text = unzipFirst(Buffer.from(await response.arrayBuffer())).toString('utf8');

@@ -9,6 +9,8 @@ import { filterLiveExpiries } from '../src/domain/marketSession.ts';
 const MINUTE = 60_000;
 const SESSION_MINUTES = 375;
 
+const MAX_UNZIP_BYTES = 64 * 1024 * 1024;
+
 /** The first file in a ZIP, without a dependency (stored or deflated). */
 export function unzipFirst(buffer) {
   if (buffer.readUInt32LE(0) !== 0x04034b50) return buffer; // not a zip: already the CSV
@@ -21,7 +23,11 @@ export function unzipFirst(buffer) {
     if (central > 0) size = buffer.readUInt32LE(central + 20);
   }
   const body = buffer.subarray(start, start + size);
-  return method === 0 ? body : inflateRawSync(body);
+  if (method === 0) {
+    if (body.length > MAX_UNZIP_BYTES) throw new Error('ZIP entry exceeds maximum allowed size.');
+    return body;
+  }
+  return inflateRawSync(body, { maxOutputLength: MAX_UNZIP_BYTES });
 }
 
 const num = value => {

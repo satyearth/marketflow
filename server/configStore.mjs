@@ -62,8 +62,10 @@ function encryptSecrets(secrets, key) {
 function decryptSecrets(payload, key) {
   if (!payload?.iv || !payload?.tag || !payload?.data) throw new Error('Invalid encrypted configuration.');
   try {
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(payload.iv, 'base64'));
-    decipher.setAuthTag(Buffer.from(payload.tag, 'base64'));
+    const tag = Buffer.from(payload.tag, 'base64');
+    if (tag.length !== 16) throw new Error('Invalid authentication tag length.');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(payload.iv, 'base64'), { authTagLength: 16 });
+    decipher.setAuthTag(tag);
     const dec = Buffer.concat([decipher.update(Buffer.from(payload.data, 'base64')), decipher.final()]);
     const parsed = JSON.parse(dec.toString('utf8'));
     return parsed && typeof parsed === 'object' ? parsed : {};

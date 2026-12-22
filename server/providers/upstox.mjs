@@ -101,7 +101,7 @@ export function createUpstoxProvider(universe, env = process.env) {
       for (const url of INSTRUMENTS) {
         const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
         if (!res.ok) throw new Error(`Upstox instruments ${res.status}: ${url}`);
-        const rows = JSON.parse(gunzipSync(Buffer.from(await res.arrayBuffer())).toString('utf8'));
+        const rows = JSON.parse(gunzipSync(Buffer.from(await res.arrayBuffer()), { maxOutputLength: 128 * 1024 * 1024 }).toString('utf8'));
         for (const row of rows) {
           if (!['NSE_FO', 'BSE_FO'].includes(row.segment)) continue;
           if (row.instrument_type !== 'FUT' && row.instrument_type !== 'CE' && row.instrument_type !== 'PE') continue;

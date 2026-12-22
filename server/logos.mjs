@@ -378,8 +378,26 @@ export function createLogoService(options = {}) {
       const lenHeader = Number(response.headers.get('content-length'));
       if (Number.isFinite(lenHeader) && lenHeader > MAX_BYTES) return { kind: 'invalid' };
 
-      const ab = await response.arrayBuffer();
-      const buf = Buffer.from(ab);
+      let buf;
+      if (response.body && typeof response.body.getReader === 'function') {
+        const reader = response.body.getReader();
+        const chunks = [];
+        let total = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_BYTES) {
+            await reader.cancel().catch(() => {});
+            return { kind: 'invalid' };
+          }
+          chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+        }
+        buf = Buffer.concat(chunks, total);
+      } else {
+        buf = Buffer.from(await response.arrayBuffer());
+        if (buf.length > MAX_BYTES) return { kind: 'invalid' };
+      }
       const mime = validateImageBuffer(buf, response.headers.get('content-type') || '');
       if (!mime) return { kind: 'invalid' };
 
