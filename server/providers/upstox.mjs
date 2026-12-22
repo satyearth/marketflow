@@ -169,7 +169,11 @@ export function createUpstoxProvider(universe, env = process.env) {
           if (Number.isFinite(lotSize) && lotSize > 0) {
             const isLive = expiry >= today;
             const prev = lotMeta.get(id);
-            if (!prev || (isLive && !prev.isLive) || (isLive === prev.isLive && expiry < prev.expiry)) {
+            const better = !prev
+              || (isLive && !prev.isLive)
+              || (isLive && prev.isLive && expiry < prev.expiry)
+              || (!isLive && !prev.isLive && expiry > prev.expiry);
+            if (better) {
               lotMeta.set(id, { expiry, lot: lotSize, isLive });
               held.lot = lotSize;
             }

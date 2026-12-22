@@ -41,11 +41,13 @@ describe('NSE archive builder', () => {
 
   it('builds the chain and futures in the recorded-session shape', () => {
     const u = { symbol: 'RELIANCE', name: 'Reliance', kind: 'stock', exch: 'NSE', lot: 500 };
-    const { chains, futures } = buildSession('2026-11-06', { NSE: parseBhavcopy(CSV) }, {}, [u]);
-    const chain = chains.RELIANCE.chain;
+    const { schema, chains, futures } = buildSession('2026-11-06', { NSE: parseBhavcopy(CSV) }, {}, [u]);
+    expect(schema).toBe(2);
+    const chain = chains['NSE:RELIANCE'].chain;
     expect(chain).toMatchObject({ expiry: '2026-11-23', spot: 1319.99 });
+    expect(chains['NSE:RELIANCE'].recordedExpiries).toEqual(['2026-11-23']);
     expect(chain.strikes[0].call).toMatchObject({ ltp: 24.85, oi: 10355000, prevOi: 10740500, volume: 4434 * 500 });
-    expect(futures.RELIANCE[0]).toMatchObject({ date: '2026-11-23', prevClose: 1315.9, prevOi: 136334500 });
-    expect(futures.RELIANCE[0].candles[0].at).toBe(Date.parse('2026-11-06T09:15:00+05:30'));
+    expect(futures['NSE:RELIANCE'][0]).toMatchObject({ date: '2026-11-23', prevClose: 1315.9, prevOi: 136334500 });
+    expect(futures['NSE:RELIANCE'][0].candles[0].at).toBe(Date.parse('2026-11-06T09:15:00+05:30'));
   });
 });

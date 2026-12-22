@@ -27,12 +27,18 @@ const MINUTE = 60_000;
 const SESSION_MINUTES = 375;
 const REPLAY_FROM = 5;
 const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const BSE_INDICES = new Set(['SENSEX', 'BANKEX', 'SENSEX50', 'FOCIT']);
+const ALL_INDICES = new Set(['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'NIFTYNXT50', ...BSE_INDICES]);
+const keyOf = (exch, symbol) => `${exch}:${symbol}`;
+const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const isQualifiedKey = k => typeof k === 'string' && k.indexOf(':') > 0 && k.indexOf(':') < k.length - 1;
 
 /**
  * `options` lets the same replay serve another folder of sessions: the
  * `archive` provider replays data/archive (built by `npm run fetch:nse`).
  */
-export function createRecordedProvider(universe, options = {}) {
+export function createRecordedProvider(universe = [], options = {}) {
   const {
     id = 'recorded',
     dir: defaultDir = 'data/recorded',
@@ -42,8 +48,18 @@ export function createRecordedProvider(universe, options = {}) {
     hint = 'Record one with `npm run record`',
   } = options;
   const dir = path.resolve(ROOT, process.env[dirEnv] || defaultDir);
+  const catByKey = new Map();
+  const catBySymbol = new Map();
+  for (const u of universe ?? []) {
+    if (u?.exch && u?.symbol) catByKey.set(keyOf(u.exch, u.symbol), u);
+    if (u?.symbol) {
+      const list = catBySymbol.get(u.symbol) ?? [];
+      list.push(u);
+      catBySymbol.set(u.symbol, list);
+    }
+  }
   let day = null;
-  /** symbol → { ratio, near } for scaling the snapshot's spot to each minute. */
+  /** key → ratio for scaling the snapshot's spot to each minute. */
   const scale = new Map();
 
   const openOf = date => Date.parse(`${date}T09:15:00+05:30`);
@@ -53,8 +69,8 @@ export function createRecordedProvider(universe, options = {}) {
     return openOf(day.date) + REPLAY_FROM * MINUTE + (Date.now() % loop);
   };
   /** The near future's close at the last minute closed by `at`, or null. */
-  const nearCloseAt = (symbol, at) => {
-    const candles = day.futures[symbol]?.[0]?.candles;
+  const nearCloseAt = (key, at) => {
+    const candles = day.futures[key]?.[0]?.candles;
     if (!candles?.length) return null;
     let close = null;
     for (const candle of candles) {
@@ -62,6 +78,45 @@ export function createRecordedProvider(universe, options = {}) {
       close = candle.close;
     }
     return close ?? candles[0].close;
+  };
+  const resolveKey = (u, store) => {
+    if (!day || !u?.symbol || !isPlainObject(store)) return null;
+    const sym = u.symbol;
+    const exch = u.exch;
+    if (day.schema === 2) {
+      if (!exch) return null;
+      const qk = keyOf(exch, sym);
+      return hasOwn(store, qk) ? qk : null;
+    }
+    // Schema v1 backward-compatibility: prefer exchange-qualified key, then unambiguous bare symbol.
+    if (exch) {
+      const qk = keyOf(exch, sym);
+      if (hasOwn(store, qk)) return qk;
+      // Do not silently cross-match if a qualified key exists for another exchange.
+      const suffix = `:${sym}`;
+      for (const k of Object.keys(store)) {
+        if (k !== qk && k.endsWith(suffix)) return null;
+      }
+      if (!hasOwn(store, sym)) return null;
+      if (BSE_INDICES.has(sym) && exch !== 'BSE') return null;
+      const catMatches = catBySymbol.get(sym) ?? [];
+      if (catMatches.length > 0 && !catMatches.some(c => c.exch === exch)) return null;
+      return sym;
+    }
+    if (!hasOwn(store, sym)) return null;
+    // Never silently resolve an ambiguous dual-listed symbol without an exchange.
+    const catMatches = catBySymbol.get(sym) ?? [];
+    if (new Set(catMatches.map(c => c.exch).filter(Boolean)).size > 1) return null;
+    return sym;
+  };
+  const recordedExpiriesOf = held => {
+    if (!held) return [];
+    if (day?.schema === 2) {
+      if (Array.isArray(held.recordedExpiries)) return [...held.recordedExpiries];
+      return held.chain?.expiry ? [held.chain.expiry] : [];
+    }
+    if (Array.isArray(held.ladder) && held.ladder.length) return [...held.ladder];
+    return held.chain?.expiry ? [held.chain.expiry] : [];
   };
 
   const provider = {
@@ -77,11 +132,18 @@ export function createRecordedProvider(universe, options = {}) {
       const wanted = process.env[dateEnv];
       const file = wanted ? files.find(f => f.startsWith(wanted)) : files.at(-1);
       if (!file) throw new Error(`No ${id} session for ${wanted}. Available: ${files.map(f => f.slice(0, 10)).join(', ')}.`);
-      day = JSON.parse(gunzipSync(fs.readFileSync(path.join(dir, file))).toString('utf8'));
-      if (day.schema !== 1) throw new Error(`${file}: unknown schema ${day.schema}.`);
-      for (const [symbol, { chain }] of Object.entries(day.chains)) {
-        const last = day.futures[symbol]?.[0]?.candles?.at(-1)?.close;
-        scale.set(symbol, last ? chain.spot / last : null);
+      const parsed = JSON.parse(gunzipSync(fs.readFileSync(path.join(dir, file))).toString('utf8'));
+      if (!isPlainObject(parsed) || (parsed.schema !== 1 && parsed.schema !== 2)) {
+        throw new Error(`${file}: unknown schema ${parsed?.schema}.`);
+      }
+      if (!isPlainObject(parsed.chains) || !isPlainObject(parsed.futures)) {
+        throw new Error(`${file}: malformed session (missing chains or futures).`);
+      }
+      day = parsed;
+      scale.clear();
+      for (const [key, entry] of Object.entries(day.chains)) {
+        const last = day.futures[key]?.[0]?.candles?.at(-1)?.close;
+        scale.set(key, last && entry?.chain?.spot ? entry.chain.spot / last : null);
       }
       provider.dataKind = id === 'archive' || day.kind === 'archive' ? 'reconstructed' : 'recorded';
       provider.label = `${label} ${dateLabel.format(openOf(day.date))}`;
@@ -89,26 +151,38 @@ export function createRecordedProvider(universe, options = {}) {
 
     async instruments() {
       if (!day) return universe.map(u => ({ ...u, hasOptions: true, hasFutures: true, supported: true, source: 'catalogue' }));
-      const cat = new Map(universe.map(u => [u.symbol, u]));
       const seen = new Set();
       const out = [];
-      const bseIndices = new Set(['SENSEX', 'BANKEX', 'SENSEX50', 'FOCIT']);
-      const allIndices = new Set(['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'NIFTYNXT50', ...bseIndices]);
-      for (const sym of new Set([...Object.keys(day.chains ?? {}), ...Object.keys(day.futures ?? {})])) {
-        seen.add(sym);
-        const u = cat.get(sym);
-        const ch = day.chains?.[sym];
-        const futs = day.futures?.[sym] ?? [];
-        const expiries = ch?.ladder ?? (ch?.chain?.expiry ? [ch.chain.expiry] : []);
+      for (const rawKey of new Set([...Object.keys(day.chains ?? {}), ...Object.keys(day.futures ?? {})])) {
+        const ch = day.chains?.[rawKey];
+        const futs = day.futures?.[rawKey] ?? [];
+        let sym;
+        let exch;
+        let u;
+        let idKey;
+        if (isQualifiedKey(rawKey)) {
+          const sep = rawKey.indexOf(':');
+          exch = rawKey.slice(0, sep);
+          sym = rawKey.slice(sep + 1);
+          idKey = rawKey;
+          u = catByKey.get(rawKey);
+        } else {
+          sym = rawKey;
+          const matches = catBySymbol.get(sym) ?? [];
+          u = matches.length === 1 ? matches[0] : undefined;
+          exch = u?.exch ?? (BSE_INDICES.has(sym) ? 'BSE' : 'NSE');
+          idKey = keyOf(exch, sym);
+        }
+        seen.add(idKey);
+        const expiries = recordedExpiriesOf(ch);
         const hasOptions = Boolean(ch?.chain?.strikes?.length);
         const hasFutures = Boolean(futs.length);
-        const kind = u?.kind ?? (allIndices.has(sym) ? 'index' : 'stock');
-        const exch = u?.exch ?? (bseIndices.has(sym) ? 'BSE' : 'NSE');
+        const kind = u?.kind ?? (ALL_INDICES.has(sym) ? 'index' : 'stock');
         out.push({
           ...(u ?? {}),
           symbol: sym,
           name: u?.name ?? sym,
-          apiKey: u?.apiKey ?? `${exch}:${sym}`,
+          apiKey: u?.apiKey ?? idKey,
           lot: u?.lot ?? 1,
           kind,
           exch,
@@ -121,29 +195,38 @@ export function createRecordedProvider(universe, options = {}) {
         });
       }
       for (const u of universe) {
-        if (seen.has(u.symbol)) continue;
+        const idKey = keyOf(u.exch, u.symbol);
+        if (seen.has(idKey)) continue;
         out.push({ ...u, expiries: [], hasOptions: false, hasFutures: false, supported: false, source: 'catalogue' });
       }
-      return out.sort((a, b) => Number(b.supported !== false) - Number(a.supported !== false) || a.symbol.localeCompare(b.symbol));
+      return out.sort((a, b) => Number(b.supported !== false) - Number(a.supported !== false) || a.symbol.localeCompare(b.symbol) || a.exch.localeCompare(b.exch));
     },
 
     async expiries(u) {
-      const held = day?.chains?.[u.symbol];
-      if (!held) return [];
-      if (Array.isArray(held.ladder) && held.ladder.length) return [...held.ladder];
-      return held.chain?.expiry ? [held.chain.expiry] : [];
+      const key = resolveKey(u, day?.chains);
+      if (!key) return [];
+      return recordedExpiriesOf(day.chains[key]);
     },
 
     async optionChain(u, expiry) {
-      const held = day?.chains?.[u.symbol];
-      if (!held) throw new Error(`${u.symbol} was not recorded.`);
-      if (expiry && held.chain?.expiry && expiry !== held.chain.expiry) {
-        throw new Error(`Expiry ${expiry} was not recorded for ${u.symbol}.`);
+      const key = resolveKey(u, day?.chains);
+      const labelKey = u?.exch ? keyOf(u.exch, u.symbol) : u?.symbol;
+      if (!key) throw new Error(`${day?.schema === 2 ? labelKey : u.symbol} was not recorded.`);
+      const held = day.chains[key];
+      if (expiry) {
+        if (day.schema === 2) {
+          const recorded = recordedExpiriesOf(held);
+          if (!recorded.includes(expiry) || (held.chain?.expiry && expiry !== held.chain.expiry)) {
+            throw new Error(`Expiry ${expiry} was not recorded for ${labelKey}.`);
+          }
+        } else if (held.chain?.expiry && expiry !== held.chain.expiry) {
+          throw new Error(`Expiry ${expiry} was not recorded for ${u.symbol}.`);
+        }
       }
       const at = now();
-      const ratio = scale.get(u.symbol);
-      const close = ratio ? nearCloseAt(u.symbol, at) : null;
-      const near = day.futures[u.symbol]?.[0];
+      const ratio = scale.get(key);
+      const close = ratio ? nearCloseAt(key, at) : null;
+      const near = day.futures[key]?.[0];
       return {
         ...held.chain,
         expiry: held.chain.expiry || expiry,
@@ -154,9 +237,11 @@ export function createRecordedProvider(universe, options = {}) {
     },
 
     async futures(u, session) {
-      if (session !== day.date) return [];
+      if (!day || session !== day.date) return [];
+      const key = resolveKey(u, day.futures);
+      if (!key) return [];
       const at = now();
-      return (day.futures[u.symbol] ?? []).map(month => ({ ...month, candles: month.candles.filter(c => c.at + MINUTE <= at) }));
+      return (day.futures[key] ?? []).map(month => ({ ...month, candles: month.candles.filter(c => c.at + MINUTE <= at) }));
     },
   };
   return provider;

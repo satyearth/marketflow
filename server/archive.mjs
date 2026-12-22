@@ -195,16 +195,23 @@ export function nearestStrikes(rows, spot) {
   return sorted.slice(Math.max(0, at - STRIKES_EACH_SIDE), at + STRIKES_EACH_SIDE + 1);
 }
 
+const instrumentKey = u => `${u.exch}:${u.symbol}`;
+
 export function buildSession(date, rowsByExch, prevRowsByExch, universe) {
   const open = Date.parse(`${date}T09:15:00+05:30`);
   const market = marketWalk(date);
   const chains = {};
   const futures = {};
   const missing = [];
+  const missingSeen = new Set();
 
   for (const u of universe) {
+    const key = instrumentKey(u);
     const rows = (rowsByExch[u.exch] ?? []).filter(r => r.symbol === u.symbol);
-    if (!rows.length) { missing.push(u.symbol); continue; }
+    if (!rows.length) {
+      if (!missingSeen.has(key)) { missingSeen.add(key); missing.push(key); }
+      continue;
+    }
     const options = rows.filter(r => r.type === 'IDO' || r.type === 'STO');
     const futs = rows.filter(r => r.type === 'IDF' || r.type === 'STF').filter(r => r.expiry >= date).sort((a, b) => a.expiry.localeCompare(b.expiry));
 
@@ -223,16 +230,17 @@ export function buildSession(date, rowsByExch, prevRowsByExch, universe) {
       const prevSpot = (prevRowsByExch[u.exch] ?? []).find(r => r.symbol === u.symbol && r.spot > 0)?.spot
         ?? (near?.close > 0 && near.prevClose > 0 ? round2(spot * near.prevClose / near.close) : null);
       if (spot > 0 && byStrike.size) {
-        chains[u.symbol] = {
+        chains[key] = {
           ladder,
+          recordedExpiries: [live[0]],
           chain: { expiry: live[0], at: open + SESSION_MINUTES * MINUTE, spot, prevClose: prevSpot, atm: null, strikes: nearestStrikes([...byStrike.values()], spot) },
         };
       }
     }
 
     const months = futs.slice(0, 3).map(r => {
-      const closes = rebuildPath(r, `${date}:${u.symbol}:${r.expiry}`, market);
-      const ois = rebuildOi(Math.max(0, r.oi - r.oiChange), r.oi, r.lot, `${date}:${u.symbol}:${r.expiry}`);
+      const closes = rebuildPath(r, `${date}:${key}:${r.expiry}`, market);
+      const ois = rebuildOi(Math.max(0, r.oi - r.oiChange), r.oi, r.lot, `${date}:${key}:${r.expiry}`);
       return {
         date: r.expiry,
         prevClose: r.prevClose || null,
@@ -240,7 +248,7 @@ export function buildSession(date, rowsByExch, prevRowsByExch, universe) {
         candles: closes.map((close, i) => ({ at: open + i * MINUTE, close, oi: ois[i] })),
       };
     });
-    if (months.length && months[0].candles.length) futures[u.symbol] = months;
+    if (months.length && months[0].candles.length) futures[key] = months;
   }
-  return { chains, futures, missing };
+  return { schema: 2, chains, futures, missing };
 }

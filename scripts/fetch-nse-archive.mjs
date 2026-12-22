@@ -122,9 +122,9 @@ async function main() {
     const rows = await bhavcopies(date);
     if (!rows.NSE) { console.error(`  no NSE bhavcopy for ${date} (a holiday, or not published yet)`); process.exitCode = 1; continue; }
     const prev = await previousSession(date);
-    const { chains, futures, missing } = buildSession(date, rows, prev.rows, universe);
+    const { schema, chains, futures, missing } = buildSession(date, rows, prev.rows, universe);
     const body = {
-      schema: 1,
+      schema,
       kind: 'archive',
       date,
       recordedAt: new Date().toISOString(),

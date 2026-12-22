@@ -6,9 +6,9 @@
  *   npm run record -- --provider-file ./my-broker.mjs 2026-10-30
  *
  * Writes data/recorded/<date>.json.gz per session:
- *   { schema: 1, date, recordedAt, source, note,
- *     chains:  { SYMBOL: { ladder: [expiries…], chain: OptionChain } },
- *     futures: { SYMBOL: FuturesMonth[] } }
+ *   { schema: 2, date, recordedAt, source, note,
+ *     chains:  { 'EXCH:SYMBOL': { ladder: [expiries…], recordedExpiries: [expiries…], chain: OptionChain } },
+ *     futures: { 'EXCH:SYMBOL': FuturesMonth[] } }
  *
  * Futures are read for each session asked. Option chains can only be read as
  * they are now (brokers keep no history of chains), so every session in one
@@ -75,18 +75,23 @@ async function pool(items, work) {
 
 // One chain snapshot, now, at each underlying's nearest expiry live on the earliest session asked.
 console.log(`Recording ${sessions.join(', ')} from ${source}: option chains…`);
+const instrumentKey = u => `${u.exch || 'NSE'}:${u.symbol}`;
 const first = [...sessions].sort()[0];
 const chains = {};
 const failed = [];
 await pool(universe, async u => {
+  const key = instrumentKey(u);
   try {
     const ladder = await provider.expiries(u);
     const live = filterLiveExpiries(ladder, Date.parse(`${first}T10:00:00+05:30`));
     if (!live[0]) return;
     const chain = await provider.optionChain(u, live[0]);
-    if (chain?.spot > 0 && chain.strikes?.length) chains[u.symbol] = { ladder, chain: { ...chain, expiry: chain.expiry || live[0] } };
+    const expiry = chain?.expiry || live[0];
+    if (chain?.spot > 0 && chain.strikes?.length) {
+      chains[key] = { ladder, recordedExpiries: expiry ? [expiry] : [], chain: { ...chain, expiry } };
+    }
   } catch (error) {
-    failed.push(`${u.symbol} chain: ${redactErrorText(error, configuredSecrets)}`);
+    failed.push(`${key} chain: ${redactErrorText(error, configuredSecrets)}`);
   }
 });
 
@@ -95,16 +100,17 @@ for (const session of sessions) {
   console.log(`${session}: futures…`);
   const futures = {};
   await pool(universe, async u => {
+    const key = instrumentKey(u);
     try {
       const months = await provider.futures(u, session);
-      if (months?.length && months[0].candles?.length) futures[u.symbol] = months;
+      if (months?.length && months[0].candles?.length) futures[key] = months;
     } catch (error) {
-      failed.push(`${u.symbol} futures ${session}: ${redactErrorText(error, configuredSecrets)}`);
+      failed.push(`${key} futures ${session}: ${redactErrorText(error, configuredSecrets)}`);
     }
   });
   const file = path.join(OUT, `${session}.json.gz`);
   const body = {
-    schema: 1, date: session, recordedAt: new Date().toISOString(), source,
+    schema: 2, date: session, recordedAt: new Date().toISOString(), source,
     note: 'Futures: the session\'s own 1-minute candles. Option chains: one snapshot taken at recording time, shared by every session recorded in the same run.',
     chains, futures,
   };
