@@ -28,6 +28,8 @@
  * `MF_PROVIDER=http npm run check:provider` to see what still needs fixing.
  */
 import dns from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -248,27 +250,46 @@ export function isPrivateIpAddress(rawHost) {
 }
 
 /**
- * Post-DNS SSRF defense for non-loopback hostnames.
- * Rejects any resolved address that is metadata/link-local/unspecified,
- * loopback (to block DNS rebinding), or private/CGNAT/ULA (unless allowPrivate).
+ * Create a Node `net.connect` / `http.request` lookup function pinned to a
+ * single pre-validated `{ address, family }` record so the socket connects to
+ * the exact IP that passed SSRF validation without a second DNS query.
  */
-export async function assertSafeResolvedHost(rawUrl, options = {}) {
+export function createPinnedLookup(pinned) {
+  return (_hostname, opts, cb) => {
+    const callback = typeof opts === 'function' ? opts : cb;
+    const all = typeof opts === 'object' && opts !== null && Boolean(opts.all);
+    if (all) {
+      callback(null, [{ address: pinned.address, family: pinned.family }]);
+    } else {
+      callback(null, pinned.address, pinned.family);
+    }
+  };
+}
+
+/**
+ * Resolve and validate a non-loopback host against SSRF rules once per request
+ * attempt. Returns `{ address, family }` to pin on the outgoing socket, or
+ * `null` for explicitly authorized loopback bridges.
+ */
+export async function resolveAndValidateHost(rawUrl, options = {}) {
   const allowPrivate = Boolean(options.allowPrivate);
   const lookup = options.lookup ?? ((hostname) => dns.lookup(hostname, { all: true, verbatim: true }));
   const parsed = typeof rawUrl === 'string' ? new URL(rawUrl) : rawUrl;
   const hostname = stripIpv6Brackets(parsed.hostname);
-  if (LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) || LOOPBACK_HOSTS.has(hostname)) return;
+  if (LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) || LOOPBACK_HOSTS.has(hostname)) return null;
   if (isAlwaysBlockedIpOrHost(hostname)) {
     throw new Error('Link-local, cloud metadata, and unspecified hosts (169.254.x.x / 0.0.0.0) are not allowed.');
   }
-  if (net.isIP(hostname)) {
+  const literalFamily = net.isIP(hostname);
+  if (literalFamily) {
     if (!allowPrivate && isPrivateIpAddress(hostname)) {
       throw new Error('Private or internal network IP addresses are not allowed. Set MF_HTTP_ALLOW_PRIVATE=1 to allow LAN bridges.');
     }
-    return;
+    return { address: hostname, family: literalFamily };
   }
   const records = await lookup(hostname);
   const list = Array.isArray(records) ? records : records ? [records] : [];
+  const validated = [];
   for (const record of list) {
     const addr = typeof record === 'string' ? record : record?.address;
     if (!addr) continue;
@@ -281,7 +302,139 @@ export async function assertSafeResolvedHost(rawUrl, options = {}) {
     if (!allowPrivate && isPrivateIpAddress(addr)) {
       throw new Error('Remote host resolved to a private network address. Set MF_HTTP_ALLOW_PRIVATE=1 to allow LAN bridges.');
     }
+    const family = (typeof record === 'object' && record !== null && (record.family === 4 || record.family === 6))
+      ? record.family
+      : net.isIP(addr);
+    if (!family) {
+      throw new Error('Host resolved to an invalid IP address.');
+    }
+    validated.push({ address: addr, family });
   }
+  if (validated.length === 0) {
+    throw new Error('Host did not resolve to any valid IP address.');
+  }
+  return validated[0];
+}
+
+/**
+ * Post-DNS SSRF defense for non-loopback hostnames.
+ * Rejects any resolved address that is metadata/link-local/unspecified,
+ * loopback (to block DNS rebinding), or private/CGNAT/ULA (unless allowPrivate).
+ */
+export async function assertSafeResolvedHost(rawUrl, options = {}) {
+  await resolveAndValidateHost(rawUrl, options);
+}
+
+const DEFAULT_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Perform an HTTP/HTTPS GET using Node built-ins with a pinned DNS lookup
+ * function (eliminating DNS-rebinding TOCTOU between validation and connect),
+ * manual redirect handling (3xx responses returned unfollowed), TLS SNI, and
+ * certificate validation preserved.
+ */
+export function pinnedHttpRequest(rawUrl, init = {}, pinned = null, options = {}) {
+  const parsedUrl = typeof rawUrl === 'string' ? new URL(rawUrl) : rawUrl;
+  const isHttps = parsedUrl.protocol === 'https:';
+  const mod = isHttps ? https : http;
+  const maxBytes = typeof options.maxBytes === 'number' && options.maxBytes > 0
+    ? options.maxBytes
+    : DEFAULT_MAX_RESPONSE_BYTES;
+  const bareHostname = stripIpv6Brackets(parsedUrl.hostname);
+
+  const reqOpts = {
+    method: init.method || 'GET',
+    headers: init.headers || {},
+    agent: false,
+    ...(init.signal ? { signal: init.signal } : {}),
+    ...(pinned ? { lookup: createPinnedLookup(pinned) } : {}),
+    ...(isHttps && !net.isIP(bareHostname) ? { servername: bareHostname } : {}),
+  };
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finishResolve = (val) => { if (!settled) { settled = true; resolve(val); } };
+    const finishReject = (err) => { if (!settled) { settled = true; reject(err); } };
+
+    let req;
+    try {
+      req = mod.request(parsedUrl, reqOpts, (res) => {
+        const status = res.statusCode ?? 0;
+        const statusText = res.statusMessage ?? '';
+        const resHeaders = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (v === undefined) continue;
+          if (Array.isArray(v)) {
+            for (const item of v) resHeaders.append(k, item);
+          } else {
+            resHeaders.set(k, String(v));
+          }
+        }
+
+        // Never read body or follow redirects on 3xx responses.
+        if (status >= 300 && status < 400) {
+          res.resume();
+          finishResolve({
+            ok: false,
+            status,
+            statusText,
+            headers: resHeaders,
+            bodyUsed: true,
+            async text() { return ''; },
+            async json() { return {}; },
+          });
+          return;
+        }
+
+        const contentLength = Number(res.headers['content-length']);
+        if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+          res.destroy();
+          req.destroy();
+          finishReject(new Error('Response body exceeds maximum allowed size.'));
+          return;
+        }
+
+        const chunks = [];
+        let total = 0;
+        res.on('data', (chunk) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          total += buf.length;
+          if (total > maxBytes) {
+            res.destroy();
+            req.destroy();
+            finishReject(new Error('Response body exceeds maximum allowed size.'));
+            return;
+          }
+          chunks.push(buf);
+        });
+        res.on('end', () => {
+          const bodyText = Buffer.concat(chunks, total).toString('utf8');
+          finishResolve({
+            ok: status >= 200 && status < 300,
+            status,
+            statusText,
+            headers: resHeaders,
+            bodyUsed: false,
+            async text() {
+              this.bodyUsed = true;
+              return bodyText;
+            },
+            async json() {
+              this.bodyUsed = true;
+              return JSON.parse(bodyText);
+            },
+          });
+        });
+        res.on('error', finishReject);
+      });
+    } catch (err) {
+      finishReject(err);
+      return;
+    }
+
+    req.on('error', finishReject);
+    req.end();
+  });
 }
 
 export function parseSafeHeaders(rawHeaders) {
@@ -386,8 +539,10 @@ async function isTokenExpiredResponse(response) {
   }
 }
 
-export function createHttpProvider(universe, env = process.env, fetcher = globalThis.fetch) {
+export function createHttpProvider(universe, env = process.env, fetcher = globalThis.fetch, options = {}) {
   const allowPrivate = env.MF_HTTP_ALLOW_PRIVATE === '1';
+  const dnsLookup = options.lookup;
+  const pinnedRequest = options.pinnedRequest ?? pinnedHttpRequest;
   let base = (env.MF_HTTP_BASE_URL || '').replace(/\/+$/, '');
   const paths = {
     expiries: env.MF_HTTP_EXPIRIES || DEFAULT_PATHS.expiries,
@@ -425,10 +580,9 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
     const url = base + fillTemplate(template, { symbol: u.symbol, exch: u.exch, kind: u.kind, apiKey: u.apiKey, ...extra });
     const parsedUrl = new URL(url);
     if (parsedUrl.origin !== new URL(base).origin) throw new Error('Endpoint must stay on the configured API origin.');
-    // Skip live DNS lookup when a custom/mocked fetcher is injected (unit tests use synthetic hostnames).
-    if (fetcher === globalThis.fetch && !LOOPBACK_HOSTS.has(parsedUrl.hostname.toLowerCase())) {
-      await assertSafeResolvedHost(parsedUrl, { allowPrivate });
-    }
+    // Use the DNS-pinned Node http/https transport for real requests to eliminate DNS-rebinding TOCTOU.
+    // Keep custom/mocked fetcher paths working for unit tests using synthetic hostnames.
+    const usePinnedTransport = fetcher === globalThis.fetch;
     let lastError;
     let nextDelayMs = null;
     for (let attempt = 0; attempt <= RETRIES; attempt++) {
@@ -439,7 +593,14 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
       await slot();
       try {
         const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
-        const response = await fetcher(url, { headers, redirect: 'manual', ...(signal ? { signal } : {}) });
+        let response;
+        if (usePinnedTransport) {
+          // Re-resolve and validate destination on EVERY attempt (including retries).
+          const pinned = await resolveAndValidateHost(parsedUrl, { allowPrivate, lookup: dnsLookup });
+          response = await pinnedRequest(parsedUrl, { headers, ...(signal ? { signal } : {}) }, pinned);
+        } else {
+          response = await fetcher(url, { headers, redirect: 'manual', ...(signal ? { signal } : {}) });
+        }
         if (response.status >= 300 && response.status < 400) {
           throw new Error('3xx redirect blocked to protect API credentials.');
         }
@@ -460,7 +621,7 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
         if (response.status !== 429 && response.status < 500) throw lastError;
       } catch (err) {
         lastError = err;
-        if (err instanceof Error && (err.message.startsWith('Invalid JSON response') || /DNS rebinding|blocked link-local|private network address/i.test(err.message) || (/^(3xx|\d{3}\s)/.test(err.message) && !/^(429|5\d\d)\s/.test(err.message)))) throw err;
+        if (err instanceof Error && (err.message.startsWith('Invalid JSON response') || /DNS rebinding|blocked link-local|private network address|Link-local, cloud metadata|not allowed|did not resolve|exceeds maximum allowed size/i.test(err.message) || (/^(3xx|\d{3}\s)/.test(err.message) && !/^(429|5\d\d)\s/.test(err.message)))) throw err;
       }
     }
     throw lastError;
