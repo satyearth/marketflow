@@ -21,14 +21,17 @@ const BUILD_UP_NOISE_FLOOR: Record<Timeframe, { oiPct: number; pricePct: number 
 };
 
 export function classify(priceChg: number, oiChg: number, oiChgPct: number, prevOi?: number, timeframe: Timeframe = 'live', priceChgPct?: number): BuildUp {
+  if (!Number.isFinite(priceChg) || !Number.isFinite(oiChg)) return 'NEUTRAL';
+  if (priceChgPct !== undefined && !Number.isFinite(priceChgPct)) return 'NEUTRAL';
   // A strike that opened its first contracts today: any OI is new, so the price alone decides.
   if (prevOi === 0 && oiChg > 0) {
     if (priceChg > 0) return 'LONG_BUILD';
     if (priceChg < 0) return 'SHORT_BUILD';
     return 'NEUTRAL';
   }
-  const havePct = typeof priceChgPct === 'number' && Number.isFinite(priceChgPct);
-  const priceMetric = havePct ? Math.abs(priceChgPct as number) : Math.abs(priceChg);
+  if (!Number.isFinite(oiChgPct)) return 'NEUTRAL';
+  const havePct = typeof priceChgPct === 'number';
+  const priceMetric = havePct ? Math.abs(priceChgPct) : Math.abs(priceChg);
   const floor = BUILD_UP_NOISE_FLOOR[timeframe];
   if (Math.abs(oiChgPct) < floor.oiPct || priceMetric < floor.pricePct) return 'NEUTRAL';
   if (priceChg > 0 && oiChg > 0) return 'LONG_BUILD';

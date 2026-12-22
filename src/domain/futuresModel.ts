@@ -70,7 +70,7 @@ export function combineMonths(symbol: string, months: readonly FuturesMonth[]): 
   // Only explicit zeroes can contribute zero to the baseline.
   const prevOi = ordered.every(m => m.prevOi != null && Number.isFinite(m.prevOi) && m.prevOi >= 0)
     ? ordered.reduce((sum, month) => sum + month.prevOi!, 0) : null;
-  const prevClose = near.prevClose != null && near.prevClose > 0 ? near.prevClose : null;
+  const prevClose = near.prevClose != null && Number.isFinite(near.prevClose) && near.prevClose > 0 ? near.prevClose : null;
   return { symbol, contractDate: near.date, months: ordered.map(month => month.date), prevClose, prevOi, candles };
 }
 
@@ -96,6 +96,7 @@ export interface FuturesReading {
 
 /** The four build-ups by the signs of the two changes; no change on either side is no build-up. */
 export function futuresBuildUp(priceChange: number, oiChange: number): FuturesBuildUp {
+  if (!Number.isFinite(priceChange) || !Number.isFinite(oiChange)) return 'NEUTRAL';
   if (!(Math.abs(priceChange) > 1e-9) || !(Math.abs(oiChange) > 0)) return 'NEUTRAL';
   if (priceChange > 0) return oiChange > 0 ? 'LONG_BUILD' : 'SHORT_COVER';
   return oiChange > 0 ? 'SHORT_BUILD' : 'LONG_UNWIND';
@@ -111,7 +112,7 @@ const MINUTE = 60_000;
  */
 export function readFuturesWindow(series: FuturesSeries, window: ScanWindow): FuturesReading | null {
   const last = series.candles.at(-1);
-  if (!last || !(last.close > 0)) return null;
+  if (!last || !Number.isFinite(last.close) || !(last.close > 0) || !Number.isFinite(last.oi) || !(last.oi >= 0)) return null;
   const to = last.at + MINUTE;
   let priceFrom: number | null = null;
   let oiFrom: number | null = null;
@@ -122,6 +123,9 @@ export function readFuturesWindow(series: FuturesSeries, window: ScanWindow): Fu
   } else {
     const target = to - SCAN_WINDOW_MINUTES[window] * MINUTE;
     let best: FuturesCandle | null = null;
+    // Symmetric nearest-neighbor matching within SCAN_WINDOW_TOLERANCE_MS (never past `to`).
+    // A candle close slightly after `target` (e.g. 09:16 for a 60m window over 09:15..10:14)
+    // is intentionally permitted when within tolerance; see marketFlowModel.test.ts.
     for (const candle of series.candles) {
       const end = candle.at + MINUTE;
       if (end >= to) continue;
@@ -131,7 +135,7 @@ export function readFuturesWindow(series: FuturesSeries, window: ScanWindow): Fu
       priceFrom = best.close; oiFrom = best.oi; from = best.at + MINUTE;
     }
   }
-  if (priceFrom == null || !(priceFrom > 0) || oiFrom == null || !(oiFrom >= 0)) return null;
+  if (priceFrom == null || !Number.isFinite(priceFrom) || !(priceFrom > 0) || oiFrom == null || !Number.isFinite(oiFrom) || !(oiFrom >= 0)) return null;
   const priceChange = last.close - priceFrom;
   const oiChange = last.oi - oiFrom;
   return {

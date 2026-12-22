@@ -211,7 +211,7 @@ function enrichLeg(
 
   const change = q.ltp != null && q.prevClose != null && q.prevClose > 0 ? q.ltp - q.prevClose : null;
   const changePct = change != null && q.prevClose != null && q.prevClose > 0 ? (change / q.prevClose) * 100 : null;
-  const oiChange = q.oi != null && q.prevOi != null ? q.oi - q.prevOi : null;
+  const oiChange = q.oi != null && q.prevOi != null && Number.isFinite(q.oi) && Number.isFinite(q.prevOi) ? q.oi - q.prevOi : null;
   const oiChangePct = oiChange != null && q.prevOi != null && q.prevOi > 0 ? (oiChange / q.prevOi) * 100 : null;
 
   let iv = q.iv != null && q.iv > 0 ? q.iv : null;
@@ -225,7 +225,8 @@ function enrichLeg(
   }
 
   const bs = iv != null ? blackScholesGreeks(spot, q.strike, years, iv / 100, q.side) : null;
-  const hasVendorDelta = q.delta != null && Number.isFinite(q.delta);
+  const isCall = q.side === 'CE';
+  const hasVendorDelta = q.delta != null && Number.isFinite(q.delta) && (isCall ? q.delta >= 0 && q.delta <= 1 : q.delta >= -1 && q.delta <= 0);
   const delta = hasVendorDelta ? q.delta : bs ? bs.greeks.delta : null;
   const greeksSource: GreeksSource = hasVendorDelta && ivSource === 'vendor' ? 'vendor' : bs ? 'model' : 'unavailable';
 
@@ -383,9 +384,13 @@ export function buildOptionChain(series: ContractSeries): OptionChainSnapshot {
   const avg = (arr: number[]) => (arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null);
   const meanCallIv = avg(callIvVals);
   const meanPutIv = avg(putIvVals);
+  // Chain-wide unweighted spread (mean Put IV − mean Call IV across all legs with positive IV,
+  // vendor or BS-solved). This is NOT a constant-delta risk reversal (e.g. 25Δ Put − 25Δ Call).
   const ivSkew = meanCallIv != null && meanPutIv != null ? meanPutIv - meanCallIv : null;
   const callOiKnown = rows.length > 0 && rows.every(r => r.call?.oi != null);
   const putOiKnown = rows.length > 0 && rows.every(r => r.put?.oi != null);
+  const allCallPrevOiKnown = rows.length > 0 && rows.every(r => r.call?.oiChange != null);
+  const allPutPrevOiKnown = rows.length > 0 && rows.every(r => r.put?.oiChange != null);
   const callVolKnown = rows.length > 0 && rows.every(r => r.call?.volume != null);
   const putVolKnown = rows.length > 0 && rows.every(r => r.put?.volume != null);
   const partial = !callOiKnown || !putOiKnown || !callVolKnown || !putVolKnown
@@ -404,8 +409,8 @@ export function buildOptionChain(series: ContractSeries): OptionChainSnapshot {
     summary: {
       totalCallOi: callOiKnown ? totalCallOi : null,
       totalPutOi: putOiKnown ? totalPutOi : null,
-      totalCallOiChange,
-      totalPutOiChange,
+      totalCallOiChange: allCallPrevOiKnown ? totalCallOiChange : null,
+      totalPutOiChange: allPutPrevOiKnown ? totalPutOiChange : null,
       totalCallVolume: callVolKnown ? totalCallVolume : null,
       totalPutVolume: putVolKnown ? totalPutVolume : null,
       oiPcr: callOiKnown && putOiKnown && totalCallOi > 0 ? totalPutOi / totalCallOi : null,

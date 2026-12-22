@@ -18,6 +18,13 @@ interface OverviewPageProps {
   universe: Underlying[];
 }
 
+function fmtSignedOiUnit(value: number, unit: 'lakh' | 'compact'): string {
+  if (!Number.isFinite(value)) return '—';
+  const body = fmtOiUnit(Math.abs(value), unit);
+  if (body === '0') return '0';
+  return `${value > 0 ? '+' : '−'}${body}`;
+}
+
 export function OverviewPage({ universe }: OverviewPageProps) {
   const prefs = usePreferences();
   const supported = useMemo(() => universe.filter(u => u.supported !== false), [universe]);
@@ -286,8 +293,8 @@ export function OverviewPage({ universe }: OverviewPageProps) {
                       <span className="ov-oi-meta">
                         <span style={{ color: 'var(--text-muted)' }}>{s.fut ? fmtOiUnit(s.fut.oi, prefs.oiUnit) : '—'}</span>
                         <b style={{ color: 'var(--text)', fontWeight: 600 }}>
-                          {s.fut?.oiChange != null ? `+${fmtOiUnit(s.fut.oiChange, prefs.oiUnit)} ` : ''}
-                          (+{s.oiChangePct?.toFixed(1)}%)
+                          {s.fut?.oiChange != null && Number.isFinite(s.fut.oiChange) ? `${fmtSignedOiUnit(s.fut.oiChange, prefs.oiUnit)} ` : ''}
+                          ({fmtSignedPct(s.oiChangePct, 1)})
                         </b>
                       </span>
                     </div>
@@ -306,8 +313,8 @@ export function OverviewPage({ universe }: OverviewPageProps) {
                       <span className="ov-oi-meta">
                         <span style={{ color: 'var(--text-muted)' }}>{s.fut ? fmtOiUnit(s.fut.oi, prefs.oiUnit) : '—'}</span>
                         <b style={{ color: 'var(--text)', fontWeight: 600 }}>
-                          {s.fut?.oiChange != null ? `${fmtOiUnit(s.fut.oiChange, prefs.oiUnit)} ` : ''}
-                          ({s.oiChangePct?.toFixed(1)}%)
+                          {s.fut?.oiChange != null && Number.isFinite(s.fut.oiChange) ? `${fmtSignedOiUnit(s.fut.oiChange, prefs.oiUnit)} ` : ''}
+                          ({fmtSignedPct(s.oiChangePct, 1)})
                         </b>
                       </span>
                     </div>

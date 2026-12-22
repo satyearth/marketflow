@@ -429,11 +429,21 @@ export function buildMarketFlow(
     let putOi = 0; let callOi = 0; let putOiAdded: number | null = null; let callOiAdded: number | null = null;
     const quotes = [...series.quotes, ...(series.idle ?? [])];
     const missingOi = quotes.some(q => q.oi == null);
+    const presentCalls = new Set<number>();
+    const presentPuts = new Set<number>();
     for (const quote of quotes) {
       if (quote.oi == null) continue;
-      if (quote.side === 'PE') { putOi += quote.oi; if (quote.prevOi != null) putOiAdded = (putOiAdded ?? 0) + quote.oi - quote.prevOi; }
-      else { callOi += quote.oi; if (quote.prevOi != null) callOiAdded = (callOiAdded ?? 0) + quote.oi - quote.prevOi; }
+      if (quote.side === 'PE') {
+        presentPuts.add(quote.strike);
+        putOi += quote.oi;
+        if (quote.prevOi != null) putOiAdded = (putOiAdded ?? 0) + quote.oi - quote.prevOi;
+      } else {
+        presentCalls.add(quote.strike);
+        callOi += quote.oi;
+        if (quote.prevOi != null) callOiAdded = (callOiAdded ?? 0) + quote.oi - quote.prevOi;
+      }
     }
+    const incompleteLadder = Array.isArray(series.ladder) && series.ladder.some(k => !presentCalls.has(k) || !presentPuts.has(k));
     const [support, support2] = heaviestLevels(series, 'PE', series.spot);
     const [resistance, resistance2] = heaviestLevels(series, 'CE', series.spot);
     const candles: readonly FlowCandle[] = held?.candles ?? [];
@@ -445,7 +455,7 @@ export function buildMarketFlow(
       lot: series.lot, expiry: series.expiry, spot: series.spot, prevClose: series.spotPrevClose, spotChangePct,
       fut, futDay, futHour, futQuarter, futures: futuresState,
       changePct, source, oiChangePct: fut?.oiChangePct ?? null, buildUp: fut?.buildUp ?? null, side,
-      options: { putOi, callOi, putOiAdded, callOiAdded, pcr: !missingOi && quotes.some(q => q.side === 'PE') && callOi > 0 ? putOi / callOi : null },
+      options: { putOi, callOi, putOiAdded, callOiAdded, pcr: !missingOi && !incompleteLadder && quotes.some(q => q.side === 'PE') && callOi > 0 ? putOi / callOi : null },
       support, support2, resistance, resistance2,
       zone: futuresState === 'read' ? zoneRead.zone : null,
       profile: oiProfile(series),

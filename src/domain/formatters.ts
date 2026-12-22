@@ -95,7 +95,7 @@ export function fmtSignedDiff(
  */
 export function fmtOiUnit(num: number | undefined | null, unit: 'lakh' | 'compact' = 'lakh'): string {
   if (unit !== 'compact') return fmtOiLakh(num);
-  if (num === undefined || num === null || isNaN(num)) return '—';
+  if (num === undefined || num === null || !Number.isFinite(num)) return '—';
   if (num === 0) return '0';
   const abs = Math.abs(num);
   const sign = num < 0 ? '-' : '';
@@ -114,7 +114,7 @@ export function fmtOiUnit(num: number | undefined | null, unit: 'lakh' | 'compac
  * 99.997L prints as 1.00Cr, never '100.00L'.
  */
 export function fmtOiLakh(num: number | undefined | null): string {
-  if (num === undefined || num === null || isNaN(num)) return '—';
+  if (num === undefined || num === null || !Number.isFinite(num)) return '—';
   if (num === 0) return '0';
 
   const abs = Math.abs(num);
@@ -139,8 +139,8 @@ export function fmtOiLakh(num: number | undefined | null): string {
  * places. No digit grouping — values never carry commas (UX, 05 Aug).
  */
 export function fmtPrice(price: number | undefined | null): string {
-  if (price === undefined || price === null || isNaN(price)) return '—';
-  return PRICE_FORMAT.format(price);
+  if (price === undefined || price === null || !Number.isFinite(price)) return '—';
+  return PRICE_FORMAT.format(Object.is(price, -0) ? 0 : price);
 }
 
 /**

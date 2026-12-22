@@ -94,12 +94,12 @@ export function buildFuturesSummary(
     const mi = (idx <= 2 ? idx : 2) as 0 | 1 | 2;
     const candles = normaliseMonthCandles(m.candles);
     const last = candles.at(-1);
-    const price = last && last.close > 0 ? last.close : null;
-    const prevClose = m.prevClose != null && m.prevClose > 0 ? m.prevClose : null;
+    const price = last && Number.isFinite(last.close) && last.close > 0 ? last.close : null;
+    const prevClose = m.prevClose != null && Number.isFinite(m.prevClose) && m.prevClose > 0 ? m.prevClose : null;
     const priceChange = price != null && prevClose != null ? price - prevClose : null;
     const priceChangePct = priceChange != null && prevClose != null ? (priceChange / prevClose) * 100 : null;
-    const oi = last && Number.isFinite(last.oi) ? last.oi : null;
-    const prevOi = m.prevOi != null && m.prevOi >= 0 ? m.prevOi : null;
+    const oi = last && Number.isFinite(last.oi) && last.oi >= 0 ? last.oi : null;
+    const prevOi = m.prevOi != null && Number.isFinite(m.prevOi) && m.prevOi >= 0 ? m.prevOi : null;
     const oiChange = oi != null && prevOi != null ? oi - prevOi : null;
     const oiChangePct = oiChange != null && prevOi != null && prevOi > 0 ? (oiChange / prevOi) * 100 : null;
     const dte = daysUntilExpiry(m.date, market.date);
