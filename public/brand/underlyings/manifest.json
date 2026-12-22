@@ -34,7 +34,7 @@
     "licence": "Public domain",
     "author": "Bharat Electronics Limited",
     "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-    "changes": "Wikimedia thumbnail"
+    "changes": "Wikimedia thumbnail; Resized to max 256px (330x138->256x107)"
   },
   "LT": {
     "file": "LT.svg",
@@ -83,7 +83,7 @@
     "licence": "CC BY-SA 3.0",
     "author": "Ask27",
     "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
-    "changes": "Wikimedia thumbnail"
+    "changes": "Wikimedia thumbnail; Resized to max 256px (330x245->256x190)"
   },
   "BAJAJ-AUTO": {
     "file": "BAJAJ-AUTO.svg",
@@ -108,7 +108,7 @@
     "licence": "CC BY-SA 4.0",
     "author": "ArengG",
     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-    "changes": "Wikimedia thumbnail"
+    "changes": "Wikimedia thumbnail; Resized to max 256px (330x113->256x88)"
   },
   "BANDHANBNK": {
     "file": "BANDHANBNK.svg",
@@ -145,7 +145,7 @@
     "licence": "Public domain",
     "author": "Zomato",
     "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-    "changes": "Wikimedia thumbnail"
+    "changes": "Wikimedia thumbnail; Resized to max 256px (330x330->256x256)"
   },
   "FEDERALBNK": {
     "file": "FEDERALBNK.svg",
@@ -194,7 +194,7 @@
     "licence": "CC BY-SA 4.0",
     "author": "Hindustan Zinc",
     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-    "changes": "Wikimedia thumbnail"
+    "changes": "Wikimedia thumbnail; Resized to max 256px (330x256->256x199)"
   },
   "IDFCFIRSTB": {
     "file": "IDFCFIRSTB.svg",
@@ -231,7 +231,7 @@
     "licence": "CC BY-SA 4.0",
     "author": "Dalvipraneet",
     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-    "changes": "Wikimedia thumbnail"
+    "changes": "Wikimedia thumbnail; Resized to max 256px (330x247->256x192)"
   },
   "KPITTECH": {
     "file": "KPITTECH.png",
@@ -292,7 +292,7 @@
     "licence": "Public domain",
     "author": "Oil India Limited",
     "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-    "changes": "Wikimedia thumbnail"
+    "changes": "Wikimedia thumbnail; Resized to max 256px (330x489->173x256)"
   },
   "PFC": {
     "file": "PFC.svg",
@@ -305,7 +305,7 @@
     "licence": "Public domain",
     "author": "Power Finance Corporation",
     "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-    "changes": "Optimized SVG"
+    "changes": "Optimized SVG; Losslessly minified SVG (hoisted transforms/fill-rule, removed default styles, tightened path data)"
   },
   "PNB": {
     "file": "PNB.svg",
@@ -413,7 +413,8 @@
     "via": "commons",
     "licence": "Public domain",
     "author": "www.adanienergysolutions.com",
-    "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/"
+    "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "changes": "Resized to max 256px (2028x594->256x75)"
   },
   "ADANIENT": {
     "file": "ADANIENT.svg",
@@ -480,7 +481,8 @@
     "via": "commons",
     "licence": "CC0",
     "author": "UrbanGridIndia",
-    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "changes": "Resized to max 256px (800x380->256x122)"
   },
   "BHARTIARTL": {
     "file": "BHARTIARTL.svg",
@@ -536,7 +538,7 @@
     "licence": "Public domain",
     "author": "Glenmark Pharmaceuticals",
     "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-    "changes": "Wikimedia thumbnail"
+    "changes": "Wikimedia thumbnail; Resized to max 256px (330x184->256x143)"
   },
   "GODREJCP": {
     "file": "GODREJCP.png",
@@ -547,7 +549,8 @@
     "via": "commons",
     "licence": "CC BY-SA 4.0",
     "author": "Godrej Consumer Products Limited",
-    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "changes": "Resized to max 256px (538x135->256x64)"
   },
   "HDFCBANK": {
     "file": "HDFCBANK.svg",
@@ -569,7 +572,8 @@
     "via": "commons",
     "licence": "CC BY-SA 4.0",
     "author": "Laurus9999",
-    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "changes": "Resized to max 256px (770x278->256x92)"
   },
   "M&M": {
     "file": "M&M.svg",
@@ -591,7 +595,8 @@
     "via": "commons",
     "licence": "CC0",
     "author": "Natasharajraj",
-    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "changes": "Lossless PNG optimization"
   },
   "MARUTI": {
     "file": "MARUTI.svg",
@@ -613,7 +618,8 @@
     "via": "commons",
     "licence": "Public domain",
     "author": "Avh143",
-    "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/"
+    "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "changes": "Resized to max 256px (1356x362->256x68)"
   },
   "PERSISTENT": {
     "file": "PERSISTENT.svg",
@@ -635,7 +641,8 @@
     "via": "commons",
     "licence": "CC BY-SA 4.0",
     "author": "Tata Consumer Products Limited",
-    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "changes": "Resized to max 256px (3000x996->256x85)"
   },
   "TATASTEEL": {
     "file": "TATASTEEL.svg",
@@ -657,7 +664,8 @@
     "via": "commons",
     "licence": "Public domain",
     "author": "United Spirits Limited",
-    "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/"
+    "licenceUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "changes": "Resized to max 256px (736x135->256x47)"
   },
   "AUBANK": {
     "file": "AUBANK.png",
@@ -757,7 +765,8 @@
     "via": "commons",
     "licence": "CC BY 4.0",
     "author": "RaviRaval3006",
-    "licenceUrl": "https://creativecommons.org/licenses/by/4.0"
+    "licenceUrl": "https://creativecommons.org/licenses/by/4.0",
+    "changes": "Resized to max 256px (3300x2550->256x198)"
   },
   "JSWENERGY": {
     "file": "JSWENERGY.svg",
@@ -835,7 +844,8 @@
     "via": "commons",
     "licence": "CC BY-SA 4.0",
     "author": "Joe",
-    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "changes": "Resized to max 256px (1164x261->256x57)"
   },
   "IRFC": {
     "file": "IRFC.png",
@@ -846,6 +856,7 @@
     "via": "commons",
     "licence": "CC BY-SA 4.0",
     "author": "AshokSainiar",
-    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+    "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "changes": "Resized to max 256px (900x488->256x139)"
   }
 }

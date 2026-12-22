@@ -16,7 +16,7 @@ The installer (`scripts/install.mjs`) checks Node and npm, installs locked depen
 | `/option-chain`, `/futures`, `/open-interest` | Contracts, expiry payoff, rollover and positioning |
 | `/setup`, `/settings`, `/help` | Provider management, local preferences and guidance |
 
-Shared layout lives in `src/components/layout/` and theme tokens in `src/styles/design-system.css`. Market Flow renders `MarketFlowWorkspace`. Only the board regression suite imports the older board in `legacy/`.
+Shared layout lives in `src/components/layout/` and theme tokens in `src/styles/design-system.css`. Market Flow renders `MarketFlowWorkspace`.
 
 `src/services/requestCache.ts` shares concurrent reads while allowing each caller to cancel. Configuration changes trigger `orderflow:provider-changed` and refresh the instrument list.
 

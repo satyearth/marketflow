@@ -20,7 +20,9 @@ export default [
       "react-hooks": reactHooks
     },
     rules: {
+      ...tsPlugin.configs.recommended.rules,
       "@typescript-eslint/no-unused-vars": "off",
+      "@typescript-eslint/no-explicit-any": "warn",
       "unused-imports/no-unused-imports": "error",
       "unused-imports/no-unused-vars": [
         "warn",
@@ -30,7 +32,9 @@ export default [
           "args": "after-used",
           "argsIgnorePattern": "^_"
         }
-      ]
+      ],
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn"
     }
   }
 ];
