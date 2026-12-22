@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { redactErrorText } from '../server/index.mjs';
 import { createProvider } from '../server/providers/index.mjs';
 import { filterLiveExpiries } from '../src/domain/marketSession.ts';
 
@@ -51,6 +52,11 @@ if (providerFile) {
   provider = createProvider(universe);
 }
 const source = sourceAt >= 0 ? args[sourceAt + 1] : provider.label;
+const configuredSecrets = {
+  upstoxToken: process.env.UPSTOX_ACCESS_TOKEN,
+  httpToken: process.env.MF_HTTP_TOKEN,
+  httpHeaders: process.env.MF_HTTP_HEADERS,
+};
 await provider.init?.();
 
 async function pool(items, work) {
@@ -80,7 +86,7 @@ await pool(universe, async u => {
     const chain = await provider.optionChain(u, live[0]);
     if (chain?.spot > 0 && chain.strikes?.length) chains[u.symbol] = { ladder, chain: { ...chain, expiry: chain.expiry || live[0] } };
   } catch (error) {
-    failed.push(`${u.symbol} chain: ${error.message}`);
+    failed.push(`${u.symbol} chain: ${redactErrorText(error, configuredSecrets)}`);
   }
 });
 
@@ -93,7 +99,7 @@ for (const session of sessions) {
       const months = await provider.futures(u, session);
       if (months?.length && months[0].candles?.length) futures[u.symbol] = months;
     } catch (error) {
-      failed.push(`${u.symbol} futures ${session}: ${error.message}`);
+      failed.push(`${u.symbol} futures ${session}: ${redactErrorText(error, configuredSecrets)}`);
     }
   });
   const file = path.join(OUT, `${session}.json.gz`);

@@ -27,6 +27,8 @@
  * unwrapped. Run
  * `MF_PROVIDER=http npm run check:provider` to see what still needs fixing.
  */
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -182,17 +184,104 @@ const FORBIDDEN_HEADER_NAMES = new Set([
 ]);
 const HEADER_NAME_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
-function isBlockedMetadataOrUnspecifiedHost(rawHost) {
-  const host = String(rawHost || '').toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
+function stripIpv6Brackets(rawHost) {
+  return String(rawHost || '').trim().toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
+}
+
+function parseIpv4Octets(host) {
+  const parts = host.split('.');
+  if (parts.length !== 4) return null;
+  const nums = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const n = Number(part);
+    if (!Number.isInteger(n) || n < 0 || n > 255) return null;
+    nums.push(n);
+  }
+  return nums;
+}
+
+function isIpv4MappedIpv6(host) {
+  return /^::ffff:/i.test(host);
+}
+
+function isAlwaysBlockedIpOrHost(rawHost) {
+  const host = stripIpv6Brackets(rawHost);
   if (!host) return true;
   if (host === '0.0.0.0' || host === '::' || host === 'metadata' || host === 'metadata.google.internal' || host.endsWith('.internal')) {
     return true;
   }
-  if (/^169\.254\.\d+\.\d+$/.test(host) || /^::ffff:169\.254\./.test(host) || /^::ffff:0\.0\.0\.0$/.test(host)) {
-    return true;
+  if (isIpv4MappedIpv6(host)) return true;
+  if (/^fe[89ab][0-9a-f]:/i.test(host)) return true;
+  const v4 = parseIpv4Octets(host);
+  if (v4) {
+    const [a, b] = v4;
+    if (a === 0 || (a === 169 && b === 254)) return true;
   }
-  if (/^(?:fe[89ab][0-9a-f]:|::ffff:)/i.test(host)) return true;
   return false;
+}
+
+/** Return true for loopback IP literals (127.0.0.0/8 or ::1). */
+function isLoopbackIp(rawHost) {
+  const host = stripIpv6Brackets(rawHost);
+  if (host === '::1') return true;
+  const v4 = parseIpv4Octets(host);
+  return Boolean(v4 && v4[0] === 127);
+}
+
+/**
+ * Return true for RFC 1918, CGNAT (100.64.0.0/10), and IPv6 ULA (fc00::/7) literals.
+ */
+export function isPrivateIpAddress(rawHost) {
+  const host = stripIpv6Brackets(rawHost);
+  const v4 = parseIpv4Octets(host);
+  if (v4) {
+    const [a, b] = v4;
+    if (a === 10) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (net.isIPv6(host) && /^f[cd][0-9a-f]{2}:/i.test(host)) return true;
+  return false;
+}
+
+/**
+ * Post-DNS SSRF defense for non-loopback hostnames.
+ * Rejects any resolved address that is metadata/link-local/unspecified,
+ * loopback (to block DNS rebinding), or private/CGNAT/ULA (unless allowPrivate).
+ */
+export async function assertSafeResolvedHost(rawUrl, options = {}) {
+  const allowPrivate = Boolean(options.allowPrivate);
+  const lookup = options.lookup ?? ((hostname) => dns.lookup(hostname, { all: true, verbatim: true }));
+  const parsed = typeof rawUrl === 'string' ? new URL(rawUrl) : rawUrl;
+  const hostname = stripIpv6Brackets(parsed.hostname);
+  if (LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) || LOOPBACK_HOSTS.has(hostname)) return;
+  if (isAlwaysBlockedIpOrHost(hostname)) {
+    throw new Error('Link-local, cloud metadata, and unspecified hosts (169.254.x.x / 0.0.0.0) are not allowed.');
+  }
+  if (net.isIP(hostname)) {
+    if (!allowPrivate && isPrivateIpAddress(hostname)) {
+      throw new Error('Private or internal network IP addresses are not allowed. Set MF_HTTP_ALLOW_PRIVATE=1 to allow LAN bridges.');
+    }
+    return;
+  }
+  const records = await lookup(hostname);
+  const list = Array.isArray(records) ? records : records ? [records] : [];
+  for (const record of list) {
+    const addr = typeof record === 'string' ? record : record?.address;
+    if (!addr) continue;
+    if (isAlwaysBlockedIpOrHost(addr)) {
+      throw new Error('Host resolved to a blocked link-local, metadata, or unspecified address.');
+    }
+    if (isLoopbackIp(addr)) {
+      throw new Error('Remote host resolved to a loopback address (possible DNS rebinding).');
+    }
+    if (!allowPrivate && isPrivateIpAddress(addr)) {
+      throw new Error('Remote host resolved to a private network address. Set MF_HTTP_ALLOW_PRIVATE=1 to allow LAN bridges.');
+    }
+  }
 }
 
 export function parseSafeHeaders(rawHeaders) {
@@ -231,7 +320,8 @@ function parseRetryAfterMs(headersObj) {
   return null;
 }
 
-export function validateHttpBaseUrl(rawUrl) {
+export function validateHttpBaseUrl(rawUrl, options = {}) {
+  const allowPrivate = Boolean(options.allowPrivate);
   if (!rawUrl) throw new Error('Set MF_HTTP_BASE_URL to your API (see docs/PROVIDERS.md).');
   let parsed;
   try { parsed = new URL(rawUrl); } catch { throw new Error('Base URL must be a valid http(s) URL.'); }
@@ -242,10 +332,13 @@ export function validateHttpBaseUrl(rawUrl) {
     throw new Error('Do not embed credentials inside URLs. Use Token or Headers fields instead.');
   }
   const hostname = parsed.hostname.toLowerCase();
-  if (isBlockedMetadataOrUnspecifiedHost(hostname)) {
+  if (isAlwaysBlockedIpOrHost(hostname)) {
     throw new Error('Link-local, cloud metadata, and unspecified hosts (169.254.x.x / 0.0.0.0) are not allowed.');
   }
-  if (parsed.protocol === 'http:' && !LOOPBACK_HOSTS.has(hostname)) {
+  if (!allowPrivate && isPrivateIpAddress(hostname)) {
+    throw new Error('Private or internal network IP addresses are not allowed. Set MF_HTTP_ALLOW_PRIVATE=1 to allow LAN bridges.');
+  }
+  if (parsed.protocol === 'http:' && !LOOPBACK_HOSTS.has(hostname) && !(allowPrivate && isPrivateIpAddress(hostname))) {
     throw new Error('Remote API endpoints must use https:// (plain http:// is restricted to localhost/127.0.0.1).');
   }
   if (parsed.search || parsed.hash) throw new Error('Base URL must not contain a query or fragment. Use headers for credentials.');
@@ -259,7 +352,42 @@ export function validateHttpPath(template) {
   }
 }
 
+async function isTokenExpiredResponse(response) {
+  if (response.status !== 401) return false;
+  if (/expired/i.test(response.statusText || '')) return true;
+  if (typeof response.text !== 'function' || response.bodyUsed) return false;
+  try {
+    const raw = (await response.text()).slice(0, 4096);
+    if (!raw) return false;
+    try {
+      const json = JSON.parse(raw);
+      const candidates = [];
+      if (json && typeof json === 'object') {
+        for (const k of ['error', 'message', 'detail', 'error_description', 'code', 'status']) {
+          if (typeof json[k] === 'string') candidates.push(json[k]);
+        }
+        if (Array.isArray(json.errors)) {
+          for (const item of json.errors.slice(0, 5)) {
+            if (typeof item === 'string') candidates.push(item);
+            else if (item && typeof item === 'object') {
+              if (typeof item.message === 'string') candidates.push(item.message);
+              if (typeof item.errorCode === 'string') candidates.push(item.errorCode);
+              if (typeof item.code === 'string') candidates.push(item.code);
+            }
+          }
+        }
+      }
+      return candidates.some(text => /expired/i.test(text));
+    } catch {
+      return /\btoken\b[\s\S]{0,40}\bexpired\b|\bexpired\b[\s\S]{0,40}\btoken\b/i.test(raw);
+    }
+  } catch {
+    return false;
+  }
+}
+
 export function createHttpProvider(universe, env = process.env, fetcher = globalThis.fetch) {
+  const allowPrivate = env.MF_HTTP_ALLOW_PRIVATE === '1';
   let base = (env.MF_HTTP_BASE_URL || '').replace(/\/+$/, '');
   const paths = {
     expiries: env.MF_HTTP_EXPIRIES || DEFAULT_PATHS.expiries,
@@ -295,7 +423,12 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
 
   async function get(template, u, extra = {}) {
     const url = base + fillTemplate(template, { symbol: u.symbol, exch: u.exch, kind: u.kind, apiKey: u.apiKey, ...extra });
-    if (new URL(url).origin !== new URL(base).origin) throw new Error('Endpoint must stay on the configured API origin.');
+    const parsedUrl = new URL(url);
+    if (parsedUrl.origin !== new URL(base).origin) throw new Error('Endpoint must stay on the configured API origin.');
+    // Skip live DNS lookup when a custom/mocked fetcher is injected (unit tests use synthetic hostnames).
+    if (fetcher === globalThis.fetch && !LOOPBACK_HOSTS.has(parsedUrl.hostname.toLowerCase())) {
+      await assertSafeResolvedHost(parsedUrl, { allowPrivate });
+    }
     let lastError;
     let nextDelayMs = null;
     for (let attempt = 0; attempt <= RETRIES; attempt++) {
@@ -322,11 +455,12 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
           return response.json();
         }
         nextDelayMs = response.status === 429 || response.status === 503 ? parseRetryAfterMs(response.headers) : null;
-        lastError = new Error(`${response.status} ${response.status === 401 && /expired/i.test(response.statusText) ? 'token expired' : 'from HTTP provider'}`.trim());
+        const expired = await isTokenExpiredResponse(response);
+        lastError = new Error(`${response.status} ${expired ? 'token expired' : 'from HTTP provider'}`.trim());
         if (response.status !== 429 && response.status < 500) throw lastError;
       } catch (err) {
         lastError = err;
-        if (err instanceof Error && (err.message.startsWith('Invalid JSON response') || (/^(3xx|\d{3}\s)/.test(err.message) && !/^(429|5\d\d)\s/.test(err.message)))) throw err;
+        if (err instanceof Error && (err.message.startsWith('Invalid JSON response') || /DNS rebinding|blocked link-local|private network address/i.test(err.message) || (/^(3xx|\d{3}\s)/.test(err.message) && !/^(429|5\d\d)\s/.test(err.message)))) throw err;
       }
     }
     throw lastError;
@@ -341,7 +475,7 @@ export function createHttpProvider(universe, env = process.env, fetcher = global
     dataKind,
 
     async init() {
-      base = validateHttpBaseUrl(env.MF_HTTP_BASE_URL || '');
+      base = validateHttpBaseUrl(env.MF_HTTP_BASE_URL || '', { allowPrivate });
       for (const template of [...Object.values(paths), env.MF_HTTP_INSTRUMENTS].filter(Boolean)) validateHttpPath(template);
       if (env.MF_HTTP_HEADERS) {
         Object.assign(headers, parseSafeHeaders(env.MF_HTTP_HEADERS));

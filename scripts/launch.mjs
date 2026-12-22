@@ -74,13 +74,37 @@ function isPidAlive(pid) {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
+const ALLOWED_BROWSER_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+export function validateLocalBrowserUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl) throw new Error('Browser URL must be a non-empty string.');
+  if (/[\s\0-\x1f\x7f"%&|<>^`$;()]/u.test(rawUrl)) {
+    throw new Error('Browser URL contains disallowed characters.');
+  }
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { throw new Error('Browser URL is invalid.'); }
+  if (parsed.protocol !== 'http:') throw new Error('Browser URL must use http://.');
+  if (parsed.username || parsed.password) throw new Error('Browser URL must not contain credentials.');
+  if (!ALLOWED_BROWSER_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error('Browser URL must target a loopback host (127.0.0.1, localhost, or ::1).');
+  }
+  const portMatch = rawUrl.match(/^http:\/\/(?:\[[^\]]+\]|[^/:?#]+):(\d+)(?:[/?#]|$)/i);
+  if (!portMatch) throw new Error('Browser URL must specify an explicit integer port.');
+  const port = Number(portMatch[1]);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('Browser URL port must be an integer between 1 and 65535.');
+  }
+  return rawUrl;
+}
+
 export function openBrowser(url) {
+  const safeUrl = validateLocalBrowserUrl(url);
   if (process.platform === 'win32') {
-    spawn('cmd.exe', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+    spawn('cmd.exe', ['/c', 'start', '', safeUrl], { detached: true, stdio: 'ignore' }).unref();
   } else if (process.platform === 'darwin') {
-    spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+    spawn('open', [safeUrl], { detached: true, stdio: 'ignore' }).unref();
   } else {
-    spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    spawn('xdg-open', [safeUrl], { detached: true, stdio: 'ignore' }).unref();
   }
 }
 

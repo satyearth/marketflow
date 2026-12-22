@@ -79,25 +79,39 @@ function classifyProviderError(err) {
   return 'connection_failed';
 }
 
-function redactErrorText(err, secrets = {}) {
+export function redactErrorText(err, secrets = {}) {
   let safe = String(err?.message || err || '')
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(/([?&](?:token|access_token|api_key|apikey|secret)=)[^&\s]+/gi, '$1[redacted]');
+    .replace(/\b[Bb]asic\s+(?![A-Z]?[a-z]+\b)[A-Za-z0-9+/=]{8,}/g, 'Basic [redacted]')
+    .replace(/(\bauthorization["']?\s*[:=]\s*["']?)(?:(?:Bearer|Basic)\s+)?[^\r\n,;'"}\]]+/gi, '$1[redacted]')
+    .replace(/(\bx-api-key["']?\s*[:=]\s*["']?)[^\r\n,;'"}\]]+/gi, '$1[redacted]')
+    .replace(/([?&](?:token|access_token|api_key|apikey|secret|password|authorization)=)[^&\s]+/gi, '$1[redacted]');
   const values = Object.values(secrets ?? {});
-  if (secrets.httpHeaders) {
+  if (secrets?.httpHeaders) {
     try { values.push(...Object.values(parseSafeHeaders(secrets.httpHeaders))); } catch { /* invalid input */ }
   }
+  const expanded = new Set();
   for (const secretVal of values) {
     if (typeof secretVal === 'string' && secretVal.length >= 4) {
-      safe = safe.split(secretVal).join('[redacted]');
+      expanded.add(secretVal);
+      const encoded = encodeURIComponent(secretVal);
+      if (encoded.length >= 4) expanded.add(encoded);
+      const plusEncoded = new URLSearchParams({ v: secretVal }).toString().slice(2);
+      if (plusEncoded.length >= 4) expanded.add(plusEncoded);
     }
+  }
+  // Redact longest forms first so partial overlaps never leave trailing fragments.
+  for (const candidate of [...expanded].sort((a, b) => b.length - a.length)) {
+    safe = safe.split(candidate).join('[redacted]');
   }
   return safe;
 }
 
 function isAllowedHostHeader(hostHeader, boundHost) {
-  if (!hostHeader) return true;
-  const host = hostHeader.replace(/^\[([^\]]+)\](:\d+)?$/, '$1').replace(/:\d+$/, '').toLowerCase();
+  if (typeof hostHeader !== 'string' || !hostHeader.trim()) return false;
+  const trimmed = hostHeader.trim();
+  if (/[\s,@/\\]/.test(trimmed)) return false;
+  const host = trimmed.replace(/^\[([^\]]+)\](:\d+)?$/, '$1').replace(/:\d+$/, '').toLowerCase();
   return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === boundHost.toLowerCase();
 }
 
@@ -419,7 +433,7 @@ export function createOrderFlowServer(options = {}) {
     } catch (error) {
       if (epoch !== buildEpoch) return;
       state.errorCode = classifyProviderError(error);
-      const safe = redactErrorText(error, cfg.secrets);
+      const safe = redactErrorText(error, cfg.secrets).slice(0, 300);
       state.lastError = { at: Date.now(), message: `Provider failed to start: ${safe}` };
       log(state.lastError.message);
       return;
@@ -461,7 +475,12 @@ export function createOrderFlowServer(options = {}) {
       };
     } catch (error) {
       const code = classifyProviderError(error);
-      const safe = redactErrorText(error, candidateCfg.secrets);
+      const safe = redactErrorText(error, {
+        ...candidateCfg.secrets,
+        envUpstoxToken: env.UPSTOX_ACCESS_TOKEN,
+        envHttpToken: env.MF_HTTP_TOKEN,
+        envHttpHeaders: env.MF_HTTP_HEADERS,
+      });
       return { ok: false, connectionState: code, message: safe.slice(0, 180) };
     }
   }
@@ -567,7 +586,7 @@ export function createOrderFlowServer(options = {}) {
 
   async function handle(req, res) {
     if (!authorised(req)) return send(res, 401, { error: 'Sign in.' }, 'application/json', { 'WWW-Authenticate': 'Basic realm="MarketFlow", charset="UTF-8"' });
-    if (!isAllowedHostHeader(req.headers.host, HOST)) return send(res, 403, { error: 'Forbidden host.' });
+    if (!isAllowedHostHeader(req.headers.host ?? req.headers[':authority'], HOST)) return send(res, 403, { error: 'Forbidden host.' });
     if (req.method === 'OPTIONS' && CORS_ORIGIN) return send(res, 204, '', 'text/plain', { 'Access-Control-Allow-Methods': 'GET, HEAD', 'Access-Control-Max-Age': '600' });
     let url;
     let p;
@@ -619,7 +638,7 @@ export function createOrderFlowServer(options = {}) {
         if (body.http || (providerId === 'http' && body.configured !== false)) {
           try {
             const destination = body.http?.baseUrl ?? currentConfig.http?.baseUrl;
-            if (destination || providerId === 'http') validateHttpBaseUrl(destination);
+            if (destination || providerId === 'http') validateHttpBaseUrl(destination, { allowPrivate: env.MF_HTTP_ALLOW_PRIVATE === '1' });
             const publicFields = JSON.stringify(body.http ?? {});
             const secrets = { ...currentConfig.secrets, ...nextSecrets };
             if (redactErrorText(publicFields, secrets) !== publicFields) throw new Error('Keep credentials out of public connection fields.');
@@ -899,7 +918,7 @@ export function createOrderFlowServer(options = {}) {
             state.ready = true;
           } catch (error) {
             state.errorCode = classifyProviderError(error);
-            const safe = redactErrorText(error, currentConfig.secrets);
+            const safe = redactErrorText(error, currentConfig.secrets).slice(0, 300);
             state.lastError = { at: Date.now(), message: `Provider failed to start: ${safe}` };
             log(state.lastError.message);
             resolve(boundPort);
