@@ -29,8 +29,26 @@ const INSTRUMENTS = [
 /** Upstox allows about 25 requests a second per user; stay well under. */
 const MAX_PER_SECOND = 10;
 const DAY = 86_400_000;
+const MAX_RETRIES = 2;
+const RETRY_BACKOFF_MS = [200, 600];
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
 const ymdIst = ms => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
+
+function retryAfterMs(res, fallbackMs) {
+  const raw = res.headers?.get?.('retry-after');
+  if (!raw) return fallbackMs;
+  const trimmed = String(raw).trim();
+  const secs = Number(trimmed);
+  if (Number.isFinite(secs) && secs >= 0) {
+    return Math.min(5_000, Math.max(100, Math.round(secs * 1000)));
+  }
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    return Math.min(5_000, Math.max(100, dateMs - Date.now()));
+  }
+  return fallbackMs;
+}
 
 /** Canonical index names supported cleanly across Upstox NSE/BSE instrument master files. */
 const INDEX_NAME = {
@@ -62,7 +80,7 @@ export function createUpstoxProvider(universe, env = process.env) {
   const map = new Map();
   let slots = [];
 
-  async function get(path) {
+  async function acquireSlot() {
     // A small token bucket: at most MAX_PER_SECOND requests in any second.
     for (;;) {
       const now = Date.now();
@@ -70,19 +88,35 @@ export function createUpstoxProvider(universe, env = process.env) {
       if (slots.length < MAX_PER_SECOND) { slots.push(now); break; }
       await new Promise(resolve => setTimeout(resolve, 1000 - (now - slots[0])));
     }
-    const res = await fetch(`${API}${path}`, {
-      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (res.status >= 300 && res.status < 400) throw new Error(`Upstox redirect blocked on ${path} to protect API credentials.`);
-    if (!res.ok) {
-      const expired = res.status === 401 && /expired/i.test(await res.text());
-      throw new Error(`Upstox ${res.status} ${expired ? 'token expired' : 'request failed'}`);
+  }
+
+  async function get(path) {
+    for (let attempt = 0; ; attempt += 1) {
+      await acquireSlot();
+      const res = await fetch(`${API}${path}`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (res.status >= 300 && res.status < 400) throw new Error(`Upstox redirect blocked on ${path} to protect API credentials.`);
+      if (!res.ok) {
+        if (RETRYABLE_STATUSES.has(res.status) && attempt < MAX_RETRIES) {
+          const wait = retryAfterMs(res, RETRY_BACKOFF_MS[attempt] ?? 600);
+          await new Promise(resolve => setTimeout(resolve, wait));
+          continue;
+        }
+        const text = await res.text().catch(() => '');
+        const detail = `${res.statusText || ''} ${text}`;
+        const expired = res.status === 401 && /expired/i.test(detail);
+        const reason = expired ? 'token expired' : res.status === 429 ? 'rate limited' : 'request failed';
+        const err = new Error(`Upstox ${res.status} ${reason}`);
+        err.status = res.status;
+        throw err;
+      }
+      const body = await res.json();
+      if (body.status && body.status !== 'success') throw new Error('Upstox returned an unsuccessful response.');
+      return body.data;
     }
-    const body = await res.json();
-    if (body.status && body.status !== 'success') throw new Error('Upstox returned an unsuccessful response.');
-    return body.data;
   }
 
   const entry = symbol => {
@@ -98,6 +132,8 @@ export function createUpstoxProvider(universe, env = process.env) {
     async init() {
       if (!token) throw new Error('Set UPSTOX_ACCESS_TOKEN (see docs/PROVIDERS.md).');
       map.clear();
+      const today = ymdIst(Date.now());
+      const lotMeta = new Map();
       for (const url of INSTRUMENTS) {
         const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
         if (!res.ok) throw new Error(`Upstox instruments ${res.status}: ${url}`);
@@ -107,6 +143,9 @@ export function createUpstoxProvider(universe, env = process.env) {
           if (row.instrument_type !== 'FUT' && row.instrument_type !== 'CE' && row.instrument_type !== 'PE') continue;
           const rawSym = String(row.underlying_symbol || '').trim();
           if (!rawSym) continue;
+          const expiryMs = Number(row.expiry);
+          if (!Number.isFinite(expiryMs)) continue;
+          const expiry = ymdIst(expiryMs);
           const symbol = INDEX_NAME[rawSym.toUpperCase()] ?? rawSym.toUpperCase();
           const exch = row.segment === 'BSE_FO' ? 'BSE' : 'NSE';
           const id = exch + ':' + symbol;
@@ -115,20 +154,26 @@ export function createUpstoxProvider(universe, env = process.env) {
             || KNOWN_INDEX_SYMBOLS.has(symbol)
             || String(row.underlying_type || '').toUpperCase() === 'INDEX'
             || /_INDEX/i.test(String(row.underlying_key || ''));
-          const lot = Number(row.lot_size) > 0 ? Number(row.lot_size) : (cat?.lot ?? 1);
           const held = map.get(id) ?? {
             symbol,
             key: row.underlying_key,
             exch: cat?.exch ?? exch,
             kind: isIndex ? 'index' : 'stock',
-            lot,
+            lot: cat?.lot ?? 1,
             name: cat?.name ?? (row.name ? String(row.name) : symbol),
             futures: [],
             expiries: new Set(),
           };
           if (!held.key && row.underlying_key) held.key = row.underlying_key;
-          if (Number(row.lot_size) > 0) held.lot = Number(row.lot_size);
-          const expiry = ymdIst(Number(row.expiry));
+          const lotSize = Number(row.lot_size);
+          if (Number.isFinite(lotSize) && lotSize > 0) {
+            const isLive = expiry >= today;
+            const prev = lotMeta.get(id);
+            if (!prev || (isLive && !prev.isLive) || (isLive === prev.isLive && expiry < prev.expiry)) {
+              lotMeta.set(id, { expiry, lot: lotSize, isLive });
+              held.lot = lotSize;
+            }
+          }
           if (row.instrument_type === 'FUT') held.futures.push({ key: row.instrument_key, expiry });
           else held.expiries.add(expiry);
           map.set(id, held);
@@ -190,8 +235,14 @@ export function createUpstoxProvider(universe, env = process.env) {
       ]);
       // The quotes answer is keyed by "NSE_INDEX:Nifty 50"-style names, not the request key: take its only entry.
       const quote = Object.values(quotes ?? {})[0];
-      const spot = Number(rows?.[0]?.underlying_spot_price ?? quote?.last_price);
-      const prevClose = quote && Number.isFinite(quote.net_change) ? Number(quote.last_price) - Number(quote.net_change) : null;
+      const rawSpot = Number(rows?.[0]?.underlying_spot_price ?? quote?.last_price);
+      const spot = Number.isFinite(rawSpot) ? rawSpot : 0;
+      const lastPrice = quote?.last_price;
+      const netChange = quote?.net_change;
+      const rawPrevClose = Number.isFinite(lastPrice) && Number.isFinite(netChange)
+        ? Number(lastPrice) - Number(netChange)
+        : NaN;
+      const prevClose = Number.isFinite(rawPrevClose) && rawPrevClose > 0 ? rawPrevClose : null;
       const leg = side => {
         if (!side?.market_data) return undefined;
         const m = side.market_data;
@@ -231,7 +282,13 @@ export function createUpstoxProvider(universe, env = process.env) {
         const from = ymdIst(Date.parse(`${session}T00:00:00+05:30`) - 15 * DAY);
         // Candles arrive newest first as [time, open, high, low, close, volume, oi].
         const [daily, minute] = await Promise.all([
-          get(`/v3/historical-candle/${q}/days/1/${before}/${from}`).catch(() => ({ candles: [] })),
+          get(`/v3/historical-candle/${q}/days/1/${before}/${from}`).catch(err => {
+            const status = err?.status;
+            if (status === 404 || (status === undefined && /\b404\b/.test(String(err?.message ?? '')))) {
+              return { candles: [] };
+            }
+            throw err;
+          }),
           session === today
             ? get(`/v3/historical-candle/intraday/${q}/minutes/1`)
             : get(`/v3/historical-candle/${q}/minutes/1/${session}/${session}`),

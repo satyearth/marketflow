@@ -82,7 +82,16 @@ let statusPromise: Promise<FeedStatus | null> | null = null;
 /** Which provider is behind the server; read once per visit (or refreshed after config changes). */
 export function feedStatus(force = false): Promise<FeedStatus | null> {
   if (force) statusPromise = null;
-  statusPromise ??= fetch(`${API}/api/status`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  if (!statusPromise) {
+    const pending = fetch(`${API}/api/status`, { cache: 'no-store' })
+      .then(async r => (r.ok ? (await r.json()) as FeedStatus : null))
+      .catch(() => null)
+      .then(value => {
+        if (value === null && statusPromise === pending) statusPromise = null;
+        return value;
+      });
+    statusPromise = pending;
+  }
   return statusPromise;
 }
 
@@ -137,7 +146,21 @@ export async function deleteConfig(): Promise<PublicConfig> {
 
 function useFeedStatus(): FeedStatus | null {
   const [status, setStatus] = useState<FeedStatus | null>(null);
-  useEffect(() => { let live = true; void feedStatus().then(s => { if (live) setStatus(s); }); return () => { live = false; }; }, []);
+  useEffect(() => {
+    let live = true;
+    const load = (force = false) => {
+      void feedStatus(force).then(s => {
+        if (live) setStatus(s);
+      });
+    };
+    load(false);
+    const onProviderChange = () => load(true);
+    window.addEventListener('orderflow:provider-changed', onProviderChange);
+    return () => {
+      live = false;
+      window.removeEventListener('orderflow:provider-changed', onProviderChange);
+    };
+  }, []);
   return status;
 }
 

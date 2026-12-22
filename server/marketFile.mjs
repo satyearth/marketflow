@@ -61,7 +61,7 @@ export function encodeSeries(underlying, chain, readAt) {
     k: underlying.kind === 'index' ? 'index' : 'stock',
     e: chain.expiry,
     lot: underlying.lot,
-    ls: 'catalogue',
+    ls: underlying?.source === 'provider' ? 'api' : 'catalogue',
     t: Math.round(readAt),
     tp: positiveOrNull(chain.at),
     sp: round2(spot),

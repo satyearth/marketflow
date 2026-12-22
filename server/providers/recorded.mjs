@@ -128,12 +128,18 @@ export function createRecordedProvider(universe, options = {}) {
     },
 
     async expiries(u) {
-      return day.chains[u.symbol]?.ladder ?? [];
+      const held = day?.chains?.[u.symbol];
+      if (!held) return [];
+      if (Array.isArray(held.ladder) && held.ladder.length) return [...held.ladder];
+      return held.chain?.expiry ? [held.chain.expiry] : [];
     },
 
     async optionChain(u, expiry) {
-      const held = day.chains[u.symbol];
+      const held = day?.chains?.[u.symbol];
       if (!held) throw new Error(`${u.symbol} was not recorded.`);
+      if (expiry && held.chain?.expiry && expiry !== held.chain.expiry) {
+        throw new Error(`Expiry ${expiry} was not recorded for ${u.symbol}.`);
+      }
       const at = now();
       const ratio = scale.get(u.symbol);
       const close = ratio ? nearCloseAt(u.symbol, at) : null;

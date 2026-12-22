@@ -30,6 +30,7 @@ const DATA_KIND_OPTIONS: readonly { value: DataKind; label: string }[] = [
   { value: 'live', label: 'Live market feed' },
   { value: 'delayed', label: 'Delayed feed' },
   { value: 'recorded', label: 'Recorded replay' },
+  { value: 'reconstructed', label: 'Reconstructed archive' },
   { value: 'simulated', label: 'Simulated test feed' },
 ];
 
@@ -37,20 +38,27 @@ interface FieldMapForm {
   dataPath: string;
   expiriesKey: string;
   spotKey: string;
+  prevCloseKey: string;
   strikesKey: string;
   strikeKey: string;
   callKey: string;
   putKey: string;
   ltpKey: string;
   oiKey: string;
+  prevOiKey: string;
+  volumeKey: string;
   ivKey: string;
   deltaKey: string;
+  futuresMonthsKey: string;
+  futuresDateKey: string;
   candlesKey: string;
 }
 
 const EMPTY_FIELD_MAP: FieldMapForm = {
-  dataPath: '', expiriesKey: '', spotKey: '', strikesKey: '', strikeKey: '',
-  callKey: '', putKey: '', ltpKey: '', oiKey: '', ivKey: '', deltaKey: '', candlesKey: '',
+  dataPath: '', expiriesKey: '', spotKey: '', prevCloseKey: '',
+  strikesKey: '', strikeKey: '', callKey: '', putKey: '',
+  ltpKey: '', oiKey: '', prevOiKey: '', volumeKey: '', ivKey: '', deltaKey: '',
+  futuresMonthsKey: '', futuresDateKey: '', candlesKey: '',
 };
 
 function statusLabelFor(state: ConnectionState, dataKind?: DataKind): { text: string; tone: 'ok' | 'warn' | 'err' | 'muted' } {
@@ -653,8 +661,18 @@ export function ApiSetupPage() {
                       </div>
                       <div className="api-grid-2">
                         <div className="api-field">
+                          <label htmlFor="api-fm-expiries">Expiries array key</label>
+                          <input id="api-fm-expiries" className="api-input" type="text" value={fieldMap.expiriesKey} onChange={e => setFieldMap(m => ({ ...m, expiriesKey: e.target.value }))} placeholder="expiries" />
+                        </div>
+                        <div className="api-field">
                           <label htmlFor="api-fm-spot">Spot price key</label>
                           <input id="api-fm-spot" className="api-input" type="text" value={fieldMap.spotKey} onChange={e => setFieldMap(m => ({ ...m, spotKey: e.target.value }))} placeholder="spot" />
+                        </div>
+                      </div>
+                      <div className="api-grid-2">
+                        <div className="api-field">
+                          <label htmlFor="api-fm-prev-close">Previous close key</label>
+                          <input id="api-fm-prev-close" className="api-input" type="text" value={fieldMap.prevCloseKey} onChange={e => setFieldMap(m => ({ ...m, prevCloseKey: e.target.value }))} placeholder="prevClose" />
                         </div>
                         <div className="api-field">
                           <label htmlFor="api-fm-strikes">Strikes array key</label>
@@ -669,6 +687,56 @@ export function ApiSetupPage() {
                         <div className="api-field">
                           <label htmlFor="api-fm-ltp">Last price (LTP) key</label>
                           <input id="api-fm-ltp" className="api-input" type="text" value={fieldMap.ltpKey} onChange={e => setFieldMap(m => ({ ...m, ltpKey: e.target.value }))} placeholder="ltp" />
+                        </div>
+                      </div>
+                      <div className="api-grid-2">
+                        <div className="api-field">
+                          <label htmlFor="api-fm-call">Call leg key</label>
+                          <input id="api-fm-call" className="api-input" type="text" value={fieldMap.callKey} onChange={e => setFieldMap(m => ({ ...m, callKey: e.target.value }))} placeholder="call" />
+                        </div>
+                        <div className="api-field">
+                          <label htmlFor="api-fm-put">Put leg key</label>
+                          <input id="api-fm-put" className="api-input" type="text" value={fieldMap.putKey} onChange={e => setFieldMap(m => ({ ...m, putKey: e.target.value }))} placeholder="put" />
+                        </div>
+                      </div>
+                      <div className="api-grid-2">
+                        <div className="api-field">
+                          <label htmlFor="api-fm-oi">Open interest (OI) key</label>
+                          <input id="api-fm-oi" className="api-input" type="text" value={fieldMap.oiKey} onChange={e => setFieldMap(m => ({ ...m, oiKey: e.target.value }))} placeholder="oi" />
+                        </div>
+                        <div className="api-field">
+                          <label htmlFor="api-fm-prev-oi">Previous OI key</label>
+                          <input id="api-fm-prev-oi" className="api-input" type="text" value={fieldMap.prevOiKey} onChange={e => setFieldMap(m => ({ ...m, prevOiKey: e.target.value }))} placeholder="prevOi" />
+                        </div>
+                      </div>
+                      <div className="api-grid-2">
+                        <div className="api-field">
+                          <label htmlFor="api-fm-volume">Volume key</label>
+                          <input id="api-fm-volume" className="api-input" type="text" value={fieldMap.volumeKey} onChange={e => setFieldMap(m => ({ ...m, volumeKey: e.target.value }))} placeholder="volume" />
+                        </div>
+                        <div className="api-field">
+                          <label htmlFor="api-fm-iv">Implied volatility (IV) key</label>
+                          <input id="api-fm-iv" className="api-input" type="text" value={fieldMap.ivKey} onChange={e => setFieldMap(m => ({ ...m, ivKey: e.target.value }))} placeholder="iv" />
+                        </div>
+                      </div>
+                      <div className="api-grid-2">
+                        <div className="api-field">
+                          <label htmlFor="api-fm-delta">Delta key</label>
+                          <input id="api-fm-delta" className="api-input" type="text" value={fieldMap.deltaKey} onChange={e => setFieldMap(m => ({ ...m, deltaKey: e.target.value }))} placeholder="delta" />
+                        </div>
+                        <div className="api-field">
+                          <label htmlFor="api-fm-futures-months">Futures months array key</label>
+                          <input id="api-fm-futures-months" className="api-input" type="text" value={fieldMap.futuresMonthsKey} onChange={e => setFieldMap(m => ({ ...m, futuresMonthsKey: e.target.value }))} placeholder="months" />
+                        </div>
+                      </div>
+                      <div className="api-grid-2">
+                        <div className="api-field">
+                          <label htmlFor="api-fm-futures-date">Futures expiry date key</label>
+                          <input id="api-fm-futures-date" className="api-input" type="text" value={fieldMap.futuresDateKey} onChange={e => setFieldMap(m => ({ ...m, futuresDateKey: e.target.value }))} placeholder="date" />
+                        </div>
+                        <div className="api-field">
+                          <label htmlFor="api-fm-candles">Futures candles array key</label>
+                          <input id="api-fm-candles" className="api-input" type="text" value={fieldMap.candlesKey} onChange={e => setFieldMap(m => ({ ...m, candlesKey: e.target.value }))} placeholder="candles" />
                         </div>
                       </div>
                     </div>
