@@ -17,6 +17,36 @@ interface SelectMenuProps<T extends string = string> {
   disabled?: boolean;
 }
 
+function findNextEnabledIndex<T extends string>(
+  options: readonly SelectMenuOption<T>[],
+  start: number,
+  step: 1 | -1,
+): number {
+  const len = options.length;
+  if (len === 0) return -1;
+  for (let offset = 1; offset <= len; offset++) {
+    const idx = (start + step * offset + len) % len;
+    if (!options[idx]?.disabled) return idx;
+  }
+  return -1;
+}
+
+function findEdgeEnabledIndex<T extends string>(
+  options: readonly SelectMenuOption<T>[],
+  fromEnd: boolean,
+): number {
+  if (fromEnd) {
+    for (let i = options.length - 1; i >= 0; i--) {
+      if (!options[i]?.disabled) return i;
+    }
+    return -1;
+  }
+  for (let i = 0; i < options.length; i++) {
+    if (!options[i]?.disabled) return i;
+  }
+  return -1;
+}
+
 /**
  * Custom accessible listbox selector styled to MarketFlow's light design tokens,
  * rendered into a fixed portal so menus never clip inside toolbars or scroll containers.
@@ -112,20 +142,26 @@ export function SelectMenu<T extends string = string>({
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (!open) {
-        setActiveIndex(selectedIndex);
+        const initial = options[selectedIndex]?.disabled
+          ? findEdgeEnabledIndex(options, false)
+          : selectedIndex;
+        setActiveIndex(initial);
         setOpen(true);
       } else if (e.key === 'Enter' || e.key === ' ') {
         commit(activeIndex >= 0 ? activeIndex : selectedIndex);
       } else {
-        const step = e.key === 'ArrowDown' ? 1 : -1;
-        setActiveIndex(i => ((i < 0 ? selectedIndex : i) + step + options.length) % options.length);
+        const step: 1 | -1 = e.key === 'ArrowDown' ? 1 : -1;
+        setActiveIndex(i => {
+          const base = i < 0 ? (options[selectedIndex]?.disabled ? -1 : selectedIndex) : i;
+          return findNextEnabledIndex(options, base < 0 ? (step === 1 ? -1 : 0) : base, step);
+        });
       }
     } else if (e.key === 'Home' && open) {
       e.preventDefault();
-      setActiveIndex(0);
+      setActiveIndex(findEdgeEnabledIndex(options, false));
     } else if (e.key === 'End' && open) {
       e.preventDefault();
-      setActiveIndex(options.length - 1);
+      setActiveIndex(findEdgeEnabledIndex(options, true));
     }
   };
 
@@ -183,7 +219,7 @@ export function SelectMenu<T extends string = string>({
                 disabled={opt.disabled}
                 aria-selected={isSelected}
                 className={`wb-select-option${isSelected ? ' is-selected' : ''}${isHighlighted ? ' is-highlighted' : ''}`}
-                onMouseEnter={() => setActiveIndex(idx)}
+                onMouseEnter={() => { if (!opt.disabled) setActiveIndex(idx); }}
                 onClick={() => commit(idx)}
               >
                 <span className="wb-select-option__label">{opt.label}</span>

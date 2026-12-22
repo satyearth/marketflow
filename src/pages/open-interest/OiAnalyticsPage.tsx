@@ -309,27 +309,35 @@ export function OiAnalyticsPage({ universe }: OiAnalyticsPageProps) {
               </tr>
             </thead>
             <tbody>
-              {visible.map(s => {
-                const cls = classifyOiRow(s);
-                return (
-                  <tr key={s.symbol} tabIndex={0}
-                    onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
-                    onClick={() => setSelectedSymbol(s.symbol)} style={{ cursor: 'pointer' }}>
-                    <td className="is-left"><b>{s.symbol}</b></td>
-                    <td className="is-left">{s.sectorLabel}</td>
-                    <td>{fmtQuote(s.spot, s.kind)}</td>
-                    <td className={(s.changePct ?? 0) > 0.0049 ? 'an-up' : (s.changePct ?? 0) < -0.0049 ? 'an-down' : 'an-muted'}>
-                      {fmtSignedPct(s.changePct, 2)}
-                    </td>
-                    <td>{s.fut ? fmtOiUnit(s.fut.oi, prefs.oiUnit) : '—'}</td>
-                    <td className="an-muted">{fmtSignedPct(s.oiChangePct, 1)}</td>
-                    <td>{s.strength != null ? (s.strength * 100).toFixed(0) : '—'}</td>
-                    <td>{s.options.pcr != null ? s.options.pcr.toFixed(2) : '—'}</td>
-                    <td className="is-left">{cls === 'INSUFFICIENT' ? 'Insufficient data' : buildUpWord(s.buildUp)}</td>
-                    <td className="is-left">{s.zone ? `${s.kind === 'index' ? '' : '₹'}${fmtPrice(s.zone.low)}–${s.kind === 'index' ? '' : '₹'}${fmtPrice(s.zone.high)}` : '—'}</td>
-                  </tr>
-                );
-              })}
+              {visible.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="an-muted" style={{ textAlign: 'center', padding: '20px 12px' }}>
+                    {loading ? 'Loading open interest data…' : 'No instruments match the current filters.'}
+                  </td>
+                </tr>
+              ) : (
+                visible.map(s => {
+                  const cls = classifyOiRow(s);
+                  return (
+                    <tr key={s.symbol} tabIndex={0}
+                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }}
+                      onClick={() => setSelectedSymbol(s.symbol)} style={{ cursor: 'pointer' }}>
+                      <td className="is-left"><b>{s.symbol}</b></td>
+                      <td className="is-left">{s.sectorLabel}</td>
+                      <td>{fmtQuote(s.spot, s.kind)}</td>
+                      <td className={(s.changePct ?? 0) > 0.0049 ? 'an-up' : (s.changePct ?? 0) < -0.0049 ? 'an-down' : 'an-muted'}>
+                        {fmtSignedPct(s.changePct, 2)}
+                      </td>
+                      <td>{s.fut ? fmtOiUnit(s.fut.oi, prefs.oiUnit) : '—'}</td>
+                      <td className="an-muted">{fmtSignedPct(s.oiChangePct, 1)}</td>
+                      <td>{s.strength != null ? (s.strength * 100).toFixed(0) : '—'}</td>
+                      <td>{s.options.pcr != null ? s.options.pcr.toFixed(2) : '—'}</td>
+                      <td className="is-left">{cls === 'INSUFFICIENT' ? 'Insufficient data' : buildUpWord(s.buildUp)}</td>
+                      <td className="is-left">{s.zone ? `${s.kind === 'index' ? '' : '₹'}${fmtPrice(s.zone.low)}–${s.kind === 'index' ? '' : '₹'}${fmtPrice(s.zone.high)}` : '—'}</td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </TableContainer>

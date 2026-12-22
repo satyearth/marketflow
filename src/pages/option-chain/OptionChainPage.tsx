@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowsClockwise, Crosshair, DownloadSimple, Question, SlidersHorizontal, Columns, X } from '@phosphor-icons/react';
 import { PageContainer, Toolbar, WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
@@ -146,6 +146,23 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
   const [legsContext, setLegsContext] = useState<{ symbol: string; expiry: string } | null>(null);
   const [activeTab, setActiveTab] = useState<ViewTab>('table');
   const atmRowRef = useRef<HTMLTableRowElement | null>(null);
+  const tabRefs = useRef<Record<ViewTab, HTMLButtonElement | null>>({ table: null, charts: null, payoff: null });
+  const VIEW_TABS: readonly ViewTab[] = ['table', 'charts', 'payoff'];
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const idx = VIEW_TABS.indexOf(activeTab);
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % VIEW_TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + VIEW_TABS.length) % VIEW_TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = VIEW_TABS.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const next = VIEW_TABS[nextIdx];
+      setActiveTab(next);
+      tabRefs.current[next]?.focus();
+    }
+  };
 
   const sectorLabels = useMemo(() => {
     const raw = getThemeDirectory()?.sectors ?? {};
@@ -690,7 +707,7 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
             </div>
             <div className="an-stat" title="ATM Call + Put premium divided by spot price (straddle cost proxy ≈ 0.8σ, not a 1σ standard deviation or directional forecast)">
               <small>ATM Straddle &amp; Implied Move</small>
-              <b>{snapshot.summary.atmStraddlePremium != null ? `₹${fmtPrice(snapshot.summary.atmStraddlePremium)}` : '—'}</b>
+              <b>{snapshot.summary.atmStraddlePremium != null ? fmtQuote(snapshot.summary.atmStraddlePremium, isIndexUnderlying ? 'index' : 'stock') : '—'}</b>
               <span>{snapshot.summary.impliedMovePct != null ? `±${snapshot.summary.impliedMovePct.toFixed(2)}% (straddle ÷ spot)` : '—'}</span>
             </div>
             <div className="an-stat">
@@ -705,29 +722,41 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
         {snapshot && (
           <div style={{ display: 'grid', gap: 12 }}>
             <div className="an-oc-tabbar">
-              <div className="wb-tabs" role="tablist" aria-label="Option chain views" style={{ borderBottom: 'none', paddingBottom: 0 }}>
+              <div
+                className="wb-tabs"
+                role="tablist"
+                aria-label="Option chain views"
+                style={{ borderBottom: 'none', paddingBottom: 0 }}
+                onKeyDown={handleTabKeyDown}
+              >
                 <button
+                  ref={el => { tabRefs.current.table = el; }}
                   type="button"
                   role="tab"
                   aria-selected={activeTab === 'table'}
+                  tabIndex={activeTab === 'table' ? 0 : -1}
                   className={`wb-tab${activeTab === 'table' ? ' is-active' : ''}`}
                   onClick={() => setActiveTab('table')}
                 >
                   Option Chain ({visibleRows.length} strikes)
                 </button>
                 <button
+                  ref={el => { tabRefs.current.charts = el; }}
                   type="button"
                   role="tab"
                   aria-selected={activeTab === 'charts'}
+                  tabIndex={activeTab === 'charts' ? 0 : -1}
                   className={`wb-tab${activeTab === 'charts' ? ' is-active' : ''}`}
                   onClick={() => setActiveTab('charts')}
                 >
                   Charts &amp; Analytics
                 </button>
                 <button
+                  ref={el => { tabRefs.current.payoff = el; }}
                   type="button"
                   role="tab"
                   aria-selected={activeTab === 'payoff'}
+                  tabIndex={activeTab === 'payoff' ? 0 : -1}
                   className={`wb-tab${activeTab === 'payoff' ? ' is-active' : ''}`}
                   onClick={() => setActiveTab('payoff')}
                 >
@@ -888,12 +917,12 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
 
             {activeTab === 'charts' && (
               <section className="an-charts-grid" aria-label="Option chain charts">
-                <OiBarChart chain={snapshot} />
-                <OiChangeChart chain={snapshot} />
-                <VolumeChart chain={snapshot} />
-                <IvSmileChart chain={snapshot} />
-                <PremiumChart chain={snapshot} />
-                <MaxPainChart chain={snapshot} />
+                <OiBarChart chain={snapshot} oiUnit={prefs.oiUnit} />
+                <OiChangeChart chain={snapshot} oiUnit={prefs.oiUnit} />
+                <VolumeChart chain={snapshot} oiUnit={prefs.oiUnit} />
+                <IvSmileChart chain={snapshot} oiUnit={prefs.oiUnit} />
+                <PremiumChart chain={snapshot} oiUnit={prefs.oiUnit} />
+                <MaxPainChart chain={snapshot} oiUnit={prefs.oiUnit} />
               </section>
             )}
 
@@ -984,7 +1013,7 @@ export function OptionChainPage({ universe }: OptionChainPageProps) {
                     </Button>
                   </div>
                 ))}
-                <PayoffChart legs={strategyLegs} spot={snapshot.spot} lotSize={snapshot.lot} />
+                <PayoffChart legs={strategyLegs} spot={snapshot.spot} lotSize={snapshot.lot} oiUnit={prefs.oiUnit} />
               </section>
             )}
           </div>

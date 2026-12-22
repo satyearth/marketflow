@@ -96,6 +96,9 @@ export function AppShell({ title, description, actions, children }: AppShellProp
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [status, setStatus] = useState<FeedStatus | null>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const wasDrawerOpenRef = useRef(false);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -117,10 +120,49 @@ export function AppShell({ title, description, actions, children }: AppShellProp
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!drawerOpen) return undefined;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawerOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    if (drawerOpen) {
+      wasDrawerOpenRef.current = true;
+      const drawer = drawerRef.current;
+      const focusables = drawer
+        ? Array.from(drawer.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+        : [];
+      const closeBtn = drawer?.querySelector<HTMLButtonElement>('button[aria-label="Close navigation menu"]');
+      (closeBtn ?? focusables[0])?.focus();
+
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setDrawerOpen(false);
+          return;
+        }
+        if (e.key === 'Tab' && drawer) {
+          const items = Array.from(
+            drawer.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+          ).filter(el => el.offsetParent !== null || el === document.activeElement);
+          if (!items.length) return;
+          const first = items[0];
+          const last = items[items.length - 1];
+          const active = document.activeElement;
+          if (e.shiftKey) {
+            if (!drawer.contains(active) || active === first) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else if (!drawer.contains(active) || active === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }
+
+    if (wasDrawerOpenRef.current) {
+      wasDrawerOpenRef.current = false;
+      menuBtnRef.current?.focus();
+    }
+    return undefined;
   }, [drawerOpen]);
 
   const providerLabel = status?.provider?.label ?? 'No API connected';
@@ -198,7 +240,13 @@ export function AppShell({ title, description, actions, children }: AppShellProp
       {drawerOpen && (
         <>
           <div className="wb-drawer-backdrop" onClick={() => setDrawerOpen(false)} aria-hidden="true" />
-          <aside className="wb-drawer" aria-label="Mobile navigation">
+          <aside
+            ref={drawerRef}
+            className="wb-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+          >
             <div className="wb-sidebar__top">
               <Link to="/overview" className="wb-brand" aria-label="MarketFlow home">
                 <span className="wb-brand__mark" aria-hidden="true">
@@ -237,6 +285,7 @@ export function AppShell({ title, description, actions, children }: AppShellProp
         <header className="wb-topbar">
           <div className="wb-topbar__left">
             <button
+              ref={menuBtnRef}
               type="button"
               className="wb-mobile-menu-btn"
               aria-label="Open navigation menu"

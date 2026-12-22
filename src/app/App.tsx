@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { feedStatus } from '@/pages/market-flow/feed';
 import { loadUnderlyings, refreshUnderlyings, type Underlying } from '@/services/underlyings';
 
@@ -46,19 +47,24 @@ export default function App() {
   }, [navigate, location.pathname, providerKey]);
 
   return (
-    <Suspense fallback={<div style={{ padding: 24, fontFamily: 'var(--font-sans)' }}>Loading workspace…</div>}>
-      <Routes>
-        <Route path="/overview" element={<OverviewPage universe={universe} />} />
-        <Route path="/market-flow" element={<MarketFlowPage universe={universe} />} />
-        <Route path="/option-chain" element={<OptionChainPage universe={universe} />} />
-        <Route path="/futures" element={<FuturesPage universe={universe} />} />
-        <Route path="/open-interest" element={<OiAnalyticsPage universe={universe} />} />
-        <Route path="/sectors" element={<SectorsPage universe={universe} />} />
-        <Route path="/setup" element={<ApiSetupPage />} />
-        <Route path="/settings" element={<SettingsPage universe={universe} />} />
-        <Route path="/help" element={<HelpPage />} />
-        <Route path="*" element={<Navigate to="/overview" replace />} />
-      </Routes>
-    </Suspense>
+    <ErrorBoundary
+      resetKey={location.pathname}
+      onGoOverview={() => navigate('/overview')}
+    >
+      <Suspense fallback={<div style={{ padding: 24, fontFamily: 'var(--font-sans)' }}>Loading workspace…</div>}>
+        <Routes>
+          <Route path="/overview" element={<OverviewPage universe={universe} />} />
+          <Route path="/market-flow" element={<MarketFlowPage universe={universe} />} />
+          <Route path="/option-chain" element={<OptionChainPage universe={universe} />} />
+          <Route path="/futures" element={<FuturesPage universe={universe} />} />
+          <Route path="/open-interest" element={<OiAnalyticsPage universe={universe} />} />
+          <Route path="/sectors" element={<SectorsPage universe={universe} />} />
+          <Route path="/setup" element={<ApiSetupPage />} />
+          <Route path="/settings" element={<SettingsPage universe={universe} />} />
+          <Route path="/help" element={<HelpPage />} />
+          <Route path="*" element={<Navigate to="/overview" replace />} />
+        </Routes>
+      </Suspense>
+    </ErrorBoundary>
   );
 }

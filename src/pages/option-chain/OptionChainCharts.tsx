@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { fmtIv, fmtLevel, fmtOiLakh, fmtPrice } from '@/domain/formatters';
+import { fmtIv, fmtLevel, fmtOiUnit, fmtPrice } from '@/domain/formatters';
 import {
   computePayoff,
   type OptionChainSnapshot,
@@ -8,13 +8,14 @@ import {
 
 interface ChartProps {
   chain: OptionChainSnapshot;
+  oiUnit?: 'lakh' | 'compact';
 }
 
 const W = 520;
 const H = 196;
 const PAD = { top: 14, right: 18, bottom: 26, left: 54 };
 
-export function OiBarChart({ chain }: ChartProps) {
+export function OiBarChart({ chain, oiUnit = 'lakh' }: ChartProps) {
   const rows = useMemo(() => {
     const idx = chain.atmStrike != null ? chain.rows.findIndex(r => r.strike === chain.atmStrike) : Math.floor(chain.rows.length / 2);
     const start = Math.max(0, (idx >= 0 ? idx : Math.floor(chain.rows.length / 2)) - 10);
@@ -42,10 +43,10 @@ export function OiBarChart({ chain }: ChartProps) {
           return (
             <g key={r.strike}>
               <rect x={x + 1} y={PAD.top + ph - ch} width={cw} height={ch} fill="var(--down, #dc2626)" opacity={0.82}>
-                <title>{`${r.strike} Call OI: ${fmtOiLakh(r.call?.oi)}`}</title>
+                <title>{`${r.strike} Call OI: ${fmtOiUnit(r.call?.oi, oiUnit)}`}</title>
               </rect>
               <rect x={x + cw + 2} y={PAD.top + ph - phBar} width={cw} height={phBar} fill="var(--up, #16a34a)" opacity={0.82}>
-                <title>{`${r.strike} Put OI: ${fmtOiLakh(r.put?.oi)}`}</title>
+                <title>{`${r.strike} Put OI: ${fmtOiUnit(r.put?.oi, oiUnit)}`}</title>
               </rect>
               {i % 4 === 0 && (
                 <text x={x + bw / 2} y={H - 8} textAnchor="middle" fontSize="9.5" fill="var(--text-muted)">{fmtLevel(r.strike)}</text>
@@ -53,14 +54,14 @@ export function OiBarChart({ chain }: ChartProps) {
             </g>
           );
         })}
-        <text x={PAD.left - 4} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">{fmtOiLakh(maxOi)}</text>
+        <text x={PAD.left - 4} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">{fmtOiUnit(maxOi, oiUnit)}</text>
         <text x={PAD.left - 4} y={PAD.top + ph} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">0</text>
       </svg>
     </figure>
   );
 }
 
-export function OiChangeChart({ chain }: ChartProps) {
+export function OiChangeChart({ chain, oiUnit = 'lakh' }: ChartProps) {
   const rows = useMemo(() => {
     const idx = chain.atmStrike != null ? chain.rows.findIndex(r => r.strike === chain.atmStrike) : Math.floor(chain.rows.length / 2);
     const start = Math.max(0, (idx >= 0 ? idx : Math.floor(chain.rows.length / 2)) - 10);
@@ -95,10 +96,10 @@ export function OiChangeChart({ chain }: ChartProps) {
             return (
               <g key={r.strike}>
                 <rect x={x + 1} y={cChg >= 0 ? midY - ch : midY} width={cw} height={ch} fill="var(--down, #dc2626)" opacity={0.8}>
-                  <title>{`${r.strike} Call OI Chg: ${fmtOiLakh(cChg)}`}</title>
+                  <title>{`${r.strike} Call OI Chg: ${fmtOiUnit(cChg, oiUnit)}`}</title>
                 </rect>
                 <rect x={x + cw + 2} y={pChg >= 0 ? midY - phBar : midY} width={cw} height={phBar} fill="var(--up, #16a34a)" opacity={0.8}>
-                  <title>{`${r.strike} Put OI Chg: ${fmtOiLakh(pChg)}`}</title>
+                  <title>{`${r.strike} Put OI Chg: ${fmtOiUnit(pChg, oiUnit)}`}</title>
                 </rect>
                 {i % 4 === 0 && (
                   <text x={x + bw / 2} y={H - 8} textAnchor="middle" fontSize="9.5" fill="var(--text-muted)">{fmtLevel(r.strike)}</text>
@@ -106,15 +107,15 @@ export function OiChangeChart({ chain }: ChartProps) {
               </g>
             );
           })}
-          <text x={PAD.left - 4} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">+{fmtOiLakh(maxAbs)}</text>
-          <text x={PAD.left - 4} y={PAD.top + ph} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">−{fmtOiLakh(maxAbs)}</text>
+          <text x={PAD.left - 4} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">+{fmtOiUnit(maxAbs, oiUnit)}</text>
+          <text x={PAD.left - 4} y={PAD.top + ph} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">−{fmtOiUnit(maxAbs, oiUnit)}</text>
         </svg>
       )}
     </figure>
   );
 }
 
-export function VolumeChart({ chain }: ChartProps) {
+export function VolumeChart({ chain, oiUnit = 'lakh' }: ChartProps) {
   const rows = useMemo(() => {
     const idx = chain.atmStrike != null ? chain.rows.findIndex(r => r.strike === chain.atmStrike) : Math.floor(chain.rows.length / 2);
     const start = Math.max(0, (idx >= 0 ? idx : Math.floor(chain.rows.length / 2)) - 10);
@@ -142,10 +143,10 @@ export function VolumeChart({ chain }: ChartProps) {
           return (
             <g key={r.strike}>
               <rect x={x + 1} y={PAD.top + ph - ch} width={cw} height={ch} fill="var(--down, #dc2626)" opacity={0.7}>
-                <title>{`${r.strike} Call Vol: ${fmtOiLakh(r.call?.volume)}`}</title>
+                <title>{`${r.strike} Call Vol: ${fmtOiUnit(r.call?.volume, oiUnit)}`}</title>
               </rect>
               <rect x={x + cw + 2} y={PAD.top + ph - phBar} width={cw} height={phBar} fill="var(--up, #16a34a)" opacity={0.7}>
-                <title>{`${r.strike} Put Vol: ${fmtOiLakh(r.put?.volume)}`}</title>
+                <title>{`${r.strike} Put Vol: ${fmtOiUnit(r.put?.volume, oiUnit)}`}</title>
               </rect>
               {i % 4 === 0 && (
                 <text x={x + bw / 2} y={H - 8} textAnchor="middle" fontSize="9.5" fill="var(--text-muted)">{fmtLevel(r.strike)}</text>
@@ -153,7 +154,7 @@ export function VolumeChart({ chain }: ChartProps) {
             </g>
           );
         })}
-        <text x={PAD.left - 4} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">{fmtOiLakh(maxVol)}</text>
+        <text x={PAD.left - 4} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">{fmtOiUnit(maxVol, oiUnit)}</text>
       </svg>
     </figure>
   );
@@ -198,7 +199,7 @@ export function IvSmileChart({ chain }: ChartProps) {
   );
 }
 
-export function PremiumChart({ chain }: ChartProps) {
+export function PremiumChart({ chain, oiUnit = 'lakh' }: ChartProps) {
   const rows = useMemo(() => {
     const idx = chain.atmStrike != null ? chain.rows.findIndex(r => r.strike === chain.atmStrike) : Math.floor(chain.rows.length / 2);
     const start = Math.max(0, (idx >= 0 ? idx : Math.floor(chain.rows.length / 2)) - 10);
@@ -224,7 +225,7 @@ export function PremiumChart({ chain }: ChartProps) {
         <line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + ph} y2={PAD.top + ph} stroke="var(--line)" />
         <path d={callPath} fill="none" stroke="var(--down, #dc2626)" strokeWidth="2" />
         <path d={putPath} fill="none" stroke="var(--up, #16a34a)" strokeWidth="2" />
-        <text x={PAD.left - 6} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">₹{fmtOiLakh(maxP)}</text>
+        <text x={PAD.left - 6} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">₹{fmtOiUnit(maxP, oiUnit)}</text>
         <text x={PAD.left - 6} y={PAD.top + ph} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">0</text>
         <text x={PAD.left} y={H - 8} fontSize="9.5" fill="var(--text-muted)">{fmtLevel(minK)}</text>
         <text x={W - PAD.right} y={H - 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">{fmtLevel(maxK)}</text>
@@ -233,7 +234,7 @@ export function PremiumChart({ chain }: ChartProps) {
   );
 }
 
-export function MaxPainChart({ chain }: ChartProps) {
+export function MaxPainChart({ chain, oiUnit = 'lakh' }: ChartProps) {
   const mp = chain.summary.maxPain;
   if (!mp || !mp.curve.length) {
     return (
@@ -267,7 +268,7 @@ export function MaxPainChart({ chain }: ChartProps) {
               fill={isMin ? 'var(--accent, #2563eb)' : 'var(--text-muted)'}
               opacity={isMin ? 1 : 0.35}
             >
-              <title>{`Strike ${pt.strike}: Payout ${fmtOiLakh(pt.totalPayout)}`}</title>
+              <title>{`Strike ${pt.strike}: Payout ${fmtOiUnit(pt.totalPayout, oiUnit)}`}</title>
             </rect>
           );
         })}
@@ -282,9 +283,10 @@ interface PayoffChartProps {
   legs: readonly StrategyLeg[];
   spot: number;
   lotSize: number;
+  oiUnit?: 'lakh' | 'compact';
 }
 
-export function PayoffChart({ legs, spot, lotSize }: PayoffChartProps) {
+export function PayoffChart({ legs, spot, lotSize, oiUnit = 'lakh' }: PayoffChartProps) {
   const analysis = useMemo(() => computePayoff(legs, spot, lotSize), [legs, spot, lotSize]);
   if (!analysis) {
     return (
@@ -322,9 +324,9 @@ export function PayoffChart({ legs, spot, lotSize }: PayoffChartProps) {
         <line x1={spotX} x2={spotX} y1={topPad} y2={topPad + ph} stroke="var(--accent, #2563eb)" strokeDasharray="2 3" />
         <path d={d} fill="none" stroke="var(--text)" strokeWidth="2.2" />
         <text x={labelX} y={14} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="var(--accent, #2563eb)">Spot {fmtPrice(spot)}</text>
-        <text x={PAD.left - 6} y={topPad + 4} textAnchor="end" fontSize="9.5" fill="var(--up)">+₹{fmtOiLakh(maxPnl)}</text>
+        <text x={PAD.left - 6} y={topPad + 4} textAnchor="end" fontSize="9.5" fill="var(--up)">+₹{fmtOiUnit(maxPnl, oiUnit)}</text>
         <text x={PAD.left - 6} y={Math.min(topPad + ph - 10, Math.max(topPad + 14, zeroY + 3))} textAnchor="end" fontSize="9.5" fill="var(--text-subtle)">0</text>
-        <text x={PAD.left - 6} y={topPad + ph} textAnchor="end" fontSize="9.5" fill="var(--down)">{minPnl < 0 ? '−' : ''}₹{fmtOiLakh(Math.abs(minPnl))}</text>
+        <text x={PAD.left - 6} y={topPad + ph} textAnchor="end" fontSize="9.5" fill="var(--down)">{minPnl < 0 ? '−' : ''}₹{fmtOiUnit(Math.abs(minPnl), oiUnit)}</text>
         <text x={PAD.left} y={H - 6} fontSize="9.5" fill="var(--text-muted)">{fmtLevel(minS)}</text>
         <text x={W - PAD.right} y={H - 6} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">{fmtLevel(maxS)}</text>
       </svg>

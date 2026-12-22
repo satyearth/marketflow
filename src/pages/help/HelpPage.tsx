@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CaretDown, MagnifyingGlass } from '@phosphor-icons/react';
 import { PageContainer, WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
@@ -222,6 +222,21 @@ export function HelpPage() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<HelpCategory>('All');
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({ 'install-launch': true });
+  const catTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleCategoryKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const idx = CATEGORIES.indexOf(category);
+    let nextIdx = -1;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % CATEGORIES.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + CATEGORIES.length) % CATEGORIES.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = CATEGORIES.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      setCategory(CATEGORIES[nextIdx]);
+      catTabRefs.current[nextIdx]?.focus();
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -286,15 +301,17 @@ export function HelpPage() {
             </span>
           </div>
 
-          <div className="help-cats" role="tablist" aria-label="Help categories">
-            {CATEGORIES.map(c => {
+          <div className="help-cats" role="tablist" aria-label="Help categories" onKeyDown={handleCategoryKeyDown}>
+            {CATEGORIES.map((c, idx) => {
               const active = category === c;
               return (
                 <button
                   key={c}
+                  ref={el => { catTabRefs.current[idx] = el; }}
                   type="button"
                   role="tab"
                   aria-selected={active}
+                  tabIndex={active ? 0 : -1}
                   className={`help-cat-btn${active ? ' is-active' : ''}`}
                   onClick={() => setCategory(c)}
                 >

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowsClockwise, Question } from '@phosphor-icons/react';
 import { PageContainer, Toolbar, WorkspaceLayout } from '@/components/layout/WorkspaceLayout';
@@ -41,6 +41,7 @@ export function SectorsPage({ universe }: SectorsPageProps) {
   const [sortBy, setSortBy] = useState<SectorSort>('price');
   const [search, setSearch] = useState('');
   const [activeSectorId, setActiveSectorId] = useState<string>(params.get('sector') || '');
+  const sectorOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const paramSector = params.get('sector') || '';
   useEffect(() => {
     if (paramSector) setActiveSectorId(paramSector);
@@ -309,14 +310,32 @@ export function SectorsPage({ universe }: SectorsPageProps) {
                   <span style={{ textAlign: 'right' }}>OI%</span>
                 </div>
 
-                <div className="sec-rank-list" role="listbox" aria-label="Equity sectors">
+                <div
+                  className="sec-rank-list"
+                  role="listbox"
+                  aria-label="Equity sectors"
+                  onKeyDown={e => {
+                    if (!sectorStats.length) return;
+                    const idx = Math.max(0, sectorStats.findIndex(s => s.id === effectiveSectorId));
+                    let nextIdx = -1;
+                    if (e.key === 'ArrowDown') nextIdx = (idx + 1) % sectorStats.length;
+                    else if (e.key === 'ArrowUp') nextIdx = (idx - 1 + sectorStats.length) % sectorStats.length;
+                    else if (e.key === 'Home') nextIdx = 0;
+                    else if (e.key === 'End') nextIdx = sectorStats.length - 1;
+                    if (nextIdx >= 0) {
+                      e.preventDefault();
+                      setActiveSectorId(sectorStats[nextIdx].id);
+                      sectorOptionRefs.current[nextIdx]?.focus();
+                    }
+                  }}
+                >
                   <div className="sec-rank-spine" aria-hidden="true">
                     <span />
                     <span className="sec-rank-spine__col" />
                     <span />
                     <span />
                   </div>
-                  {sectorStats.map(sec => {
+                  {sectorStats.map((sec, idx) => {
                     const pricePct = sec.medianPricePct ?? 0;
                     const widthPct = sec.medianPricePct == null ? 0 : Math.min(50, (Math.abs(pricePct) / maxAbsPrice) * 50);
                     const up = pricePct >= 0;
@@ -324,9 +343,11 @@ export function SectorsPage({ universe }: SectorsPageProps) {
                     return (
                       <button
                         key={sec.id}
+                        ref={el => { sectorOptionRefs.current[idx] = el; }}
                         type="button"
                         role="option"
                         aria-selected={isSelected}
+                        tabIndex={isSelected ? 0 : -1}
                         className={`sec-rank-row${isSelected ? ' is-selected' : ''}`}
                         onClick={() => setActiveSectorId(sec.id)}
                       >

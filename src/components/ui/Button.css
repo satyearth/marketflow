@@ -178,18 +178,8 @@
    on a touch screen a tapped button otherwise keeps its hover paint until the
    next tap lands somewhere else. :active still gives the press feedback. */
 
-/* Flat brand fill, matching the shipped the reference design CTA (#C80E7D → #a50f66 on
-   hover, white ink). Three things used to disagree here: the palette header
-   said "primary actions are monochrome", this file shipped a magenta gradient,
-   and the reference design ships flat brand. Flat brand is the one that is both correct
-   and accessible — white on brand-600 is 5.51:1, where the old gradient put
-   --cta-text (near-black in dark) on the gradient's top stop at 3.65:1 and
-   failed AA. Ink is pinned to white rather than --cta-text precisely because
-   --cta-text inverts with the theme and the fill no longer does. */
+/* Flat Ledger Slate primary action fill (white ink on --cta-fill). */
 .ui-btn-intent-primary {
-  /* Monochrome CTA (design contract §4): the fill and ink invert together with
-     the theme, so contrast is a property of the pair, not of one pinned side.
-     No resting shadow — depth comes from the fill, not a lift. */
   background: var(--cta-fill, var(--brand-600));
   color: var(--cta-text, var(--capital-white));
   border-color: transparent;
@@ -198,28 +188,28 @@
 
 @media (hover: hover) {
   .ui-btn-intent-primary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--cta-fill, var(--brand-700)) 86%, var(--cta-text, var(--capital-white)));
+    background: var(--brand-600);
     box-shadow: none;
   }
 }
 
 .ui-btn-intent-primary:active:not(:disabled) {
   background: var(--brand-700);
-  box-shadow: var(--shadow-2);
+  box-shadow: none;
 }
 
 .ui-btn-intent-secondary {
   background: var(--surface2);
   color: var(--text);
   border-color: var(--border2);
-  box-shadow: var(--shadow-smooth-L1);
+  box-shadow: none;
 }
 
 @media (hover: hover) {
   .ui-btn-intent-secondary:hover:not(:disabled) {
     background: var(--surface3);
     border-color: color-mix(in srgb, var(--accent) 38%, var(--border2));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), 0 0 16px color-mix(in srgb, var(--accent) 14%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
   }
 }
 
@@ -236,8 +226,8 @@
 @media (hover: hover) {
   .ui-btn-intent-tertiary:hover:not(:disabled) {
     color: var(--text);
-    background: var(--chip-surface-unselected);
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--chip-stroke-unselected));
+    background: var(--hover-wash);
+    border-color: color-mix(in srgb, var(--accent) 34%, var(--line-strong));
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
   }
 }
@@ -276,24 +266,24 @@
 }
 
 .ui-btn-intent-critical {
-  background: var(--toast-negative-bg);
-  color: var(--toast-negative-text);
-  border-color: var(--toast-negative-border);
+  background: var(--down-wash);
+  color: var(--down-ink);
+  border-color: color-mix(in srgb, var(--down) 32%, transparent);
   box-shadow: none;
 }
 
 @media (hover: hover) {
   .ui-btn-intent-critical:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--toast-negative-bg) 78%, var(--hover-wash));
+    background: color-mix(in srgb, var(--down-wash) 82%, var(--hover-wash));
   }
 }
 
 .ui-btn-intent-critical:active:not(:disabled) {
-  background: color-mix(in srgb, var(--toast-negative-bg) 78%, var(--press-wash));
+  background: color-mix(in srgb, var(--down-wash) 82%, var(--press-wash));
 }
 
 .ui-btn-intent-positive {
-  background: linear-gradient(180deg, var(--ui-positive-strong, var(--positive)), var(--ui-positive, var(--positive)));
+  background: var(--up);
   color: var(--capital-white);
   border-color: var(--line-strong);
 }
