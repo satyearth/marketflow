@@ -16,12 +16,12 @@ Windows, macOS or Linux, a modern browser, and an internet connection for instal
 
 Open an AI coding assistant that can run commands on your computer. Copy and paste this prompt.
 
-> Clone https://github.com/satyearth/marketflow.git, read README.md and AGENTS.md, detect my operating system, verify prerequisites, install MarketFlow, start the application, and open it in my browser. Help me select Demo Mode or connect my own compatible API. Do not ask me to share API credentials in chat. Ask before installing system-level software.
+> Clone https://github.com/satyearth/project-marketflow.git, read README.md and AGENTS.md, detect my operating system, verify prerequisites, install MarketFlow, start the application, and open it in my browser. Help me select Demo Mode or connect my own compatible API. Do not ask me to share API credentials in chat. Ask before installing system-level software.
 
 ## Install manually
 
 1. Install the current **LTS** version of [Node.js](https://nodejs.org/) if needed.
-2. [Download MarketFlow as a ZIP](https://github.com/satyearth/marketflow/archive/refs/heads/main.zip) and extract it. Open the folder containing `README.md`.
+2. [Download MarketFlow as a ZIP](https://github.com/satyearth/project-marketflow/archive/refs/heads/main.zip) and extract it. Open the folder containing `README.md`.
 3. Follow the instructions for your system.
 
 - **Windows** — Double-click `install.bat`. Wait for "Installation complete!" and press a key.

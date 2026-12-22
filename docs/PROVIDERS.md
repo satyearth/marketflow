@@ -16,8 +16,8 @@ The catalog in `server/providers/registry.mjs` also lists brokers without native
 
 Exchange and vendor datasets are excluded from distribution. Use only data you have permission to access and keep the resulting files private. The scripts create output folders as needed.
 
-- **Archive** ? Run `npm run fetch:nse` to download NSE/BSE files and build sessions in `data/archive/`. Raw files are cached in `.cache/` there. Run `npm run dev:archive` to replay.
-- **Recording** ? Configure an authorized provider in the recording process environment (see [.env.example](../.env.example)). Run `npm run record -- YYYY-MM-DD` with the desired session date, then `npm run dev:recorded`. Each run uses a single option snapshot even for multiple dates. Files go in `data/recorded/`. Set `MF_RECORDED_DATE` to choose an older session.
+- **Archive** — Run `npm run fetch:nse` to download NSE/BSE files and build sessions in `data/archive/`. Raw files are cached in `.cache/` there. Run `npm run dev:archive` to replay.
+- **Recording** — Configure an authorized provider in the recording process environment (see [.env.example](../.env.example)). Run `npm run record -- YYYY-MM-DD` with the desired session date, then `npm run dev:recorded`. Each run uses a single option snapshot even for multiple dates. Files go in `data/recorded/`. Set `MF_RECORDED_DATE` to choose an older session.
 
 ## Custom HTTP / JSON Feed
 

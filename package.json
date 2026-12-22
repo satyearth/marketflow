@@ -3,6 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "description": "MarketFlow: free, local-first Indian index and stock F&O analytics workbench (source-available under PolyForm Noncommercial 1.0.0; built upon Order Flow) with Demo Mode and bring-your-own-API connection.",
+  "homepage": "https://github.com/satyearth/project-marketflow#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/satyearth/project-marketflow.git"
+  },
+  "bugs": {
+    "url": "https://github.com/satyearth/project-marketflow/issues"
+  },
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": {
     "name": "Satyarth Ranjan (MarketFlow); original Order Flow by Mr. Chartist"
