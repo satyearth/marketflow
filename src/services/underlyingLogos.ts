@@ -35,6 +35,8 @@ const VALID_SYMBOL_RE = /^[A-Z0-9&._-]{1,40}$/;
 let manifest: Record<string, UnderlyingLogo> | null = null;
 let manifestRetryAt = 0;
 let inflight: Promise<Record<string, UnderlyingLogo>> | null = null;
+let manifestAbort: AbortController | null = null;
+let manifestEpoch = 0;
 let failureMap: Map<string, number> | null = null;
 
 export function logoIdentity(opts: LogoLookupOptions): LogoLookupOptions {
@@ -118,23 +120,55 @@ function clearFailedLogos(): void {
 
 /** Reset manifest state for isolated tests. */
 export function resetLogoRegistryForTests(): void {
+  manifestEpoch += 1;
+  manifestAbort?.abort();
+  manifestAbort = null;
   manifest = null;
   manifestRetryAt = 0;
   inflight = null;
   clearFailedLogos();
 }
 
+function waitForRetry(ms: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 /** Share one startup request. A failed manifest must not disable local artwork for the session. */
-async function readManifest(): Promise<Record<string, UnderlyingLogo> | null> {
+async function readManifest(signal: AbortSignal): Promise<Record<string, UnderlyingLogo> | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise(resolve => setTimeout(resolve, 250 * 3 ** (attempt - 1)));
+    if (signal.aborted) return null;
+    if (attempt && !(await waitForRetry(250 * 3 ** (attempt - 1), signal))) return null;
+    if (signal.aborted) return null;
+    const attemptController = new AbortController();
+    const onAbort = () => attemptController.abort(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    const timeout = setTimeout(() => {
+      attemptController.abort(new DOMException('Timeout', 'TimeoutError'));
+    }, 2500);
     try {
-      const response = await fetch(`${BASE}/manifest.json`, { signal: AbortSignal.timeout(2500) });
+      const response = await fetch(`${BASE}/manifest.json`, { signal: attemptController.signal });
+      if (signal.aborted) return null;
       if (response.ok) {
         const data = await response.json();
+        if (signal.aborted) return null;
         if (data && typeof data === 'object' && !Array.isArray(data)) return data;
       } else if (response.status === 404) break;
     } catch { /* Retry interrupted startup or a truncated response. */ }
+    finally {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort', onAbort);
+    }
   }
   // The API also checks bundled artwork before accessing the disk or remote cache.
   return null;
@@ -146,12 +180,19 @@ function manifestExpired(): boolean {
 
 export function loadUnderlyingLogos(): Promise<Record<string, UnderlyingLogo>> {
   if (manifest && !manifestExpired()) return Promise.resolve(manifest);
-  inflight ??= readManifest().then(data => {
-    inflight = null;
-    manifestRetryAt = data ? 0 : Date.now() + FAILURE_TTL_MS;
-    manifest = data ?? {};
-    return manifest;
-  });
+  if (!inflight) {
+    const epoch = manifestEpoch;
+    const controller = new AbortController();
+    manifestAbort = controller;
+    inflight = readManifest(controller.signal).then(data => {
+      if (epoch !== manifestEpoch) return manifest ?? {};
+      inflight = null;
+      manifestAbort = null;
+      manifestRetryAt = data ? 0 : Date.now() + FAILURE_TTL_MS;
+      manifest = data ?? {};
+      return manifest;
+    });
+  }
   return inflight;
 }
 

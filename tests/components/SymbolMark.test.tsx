@@ -1,7 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { loadUnderlyingLogos, resetLogoRegistryForTests, resolveLogoUrl } from '@/services/underlyingLogos';
 import { SymbolMark, symbolMonogram } from '@/components/ui/SymbolMark';
+
+beforeEach(() => {
+  // Prevent component tests without an explicit mock from issuing unmocked manifest fetches or retry timers.
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({}))));
+});
 
 afterEach(() => {
   vi.useRealTimers();
@@ -95,7 +100,7 @@ describe('SymbolMark', () => {
   it('shares one manifest retry and separates qualified symbols and kinds', async () => {
     vi.useFakeTimers();
     const request = vi.fn().mockRejectedValueOnce(new Error('interrupted'))
-      .mockResolvedValue(Response.json({ TCS: { kind: 'stock', file: 'TCS.svg' } }));
+      .mockImplementation(() => Promise.resolve(Response.json({ TCS: { kind: 'stock', file: 'TCS.svg' } })));
     vi.stubGlobal('fetch', request);
     const first = loadUnderlyingLogos();
     expect(loadUnderlyingLogos()).toBe(first);
@@ -121,7 +126,30 @@ describe('SymbolMark', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     request.mockResolvedValueOnce(Response.json({ TCS: { file: 'TCS.svg' } }));
     await loadUnderlyingLogos();
+    expect(request).toHaveBeenCalledTimes(4);
     expect(resolveLogoUrl({ symbol: 'TCS' })).toBe('/brand/underlyings/TCS.svg');
+  });
+
+  it('cancels in-flight manifest retries on reset so stale work cannot bleed into later tests', async () => {
+    vi.useFakeTimers();
+    const staleRequest = vi.fn().mockRejectedValue(new Error('stale outage'));
+    vi.stubGlobal('fetch', staleRequest);
+    const stalePromise = loadUnderlyingLogos();
+    expect(staleRequest).toHaveBeenCalledTimes(1);
+
+    resetLogoRegistryForTests();
+
+    const freshRequest = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ INFY: { file: 'INFY.svg' } })));
+    vi.stubGlobal('fetch', freshRequest);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await stalePromise;
+    expect(staleRequest).toHaveBeenCalledTimes(1);
+    expect(freshRequest).not.toHaveBeenCalled();
+    expect(resolveLogoUrl({ symbol: 'INFY' })).toBeNull();
+
+    await loadUnderlyingLogos();
+    expect(freshRequest).toHaveBeenCalledTimes(1);
+    expect(resolveLogoUrl({ symbol: 'INFY' })).toBe('/brand/underlyings/INFY.svg');
   });
 
   it('retries once without a refresh and keeps a monogram after repeated failure', async () => {
