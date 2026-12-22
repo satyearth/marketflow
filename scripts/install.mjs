@@ -88,7 +88,7 @@ function main() {
   console.log('\nInstallation complete!');
   console.log(process.platform === 'win32'
     ? 'Start MarketFlow anytime by double-clicking start.bat or running: npm run launch'
-    : 'Start MarketFlow anytime by running: ./start.sh  (or: npm run launch)');
+    : 'Start MarketFlow anytime by running: sh start.sh  (or: npm run launch)');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

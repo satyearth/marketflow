@@ -86,11 +86,12 @@ export function openBrowser(url) {
 
 export async function launchOrderFlow(options = {}) {
   if (!options.skipBuildCheck && !fs.existsSync(path.join(ROOT, 'node_modules', 'vite'))) {
-    throw new Error('Dependencies are missing. Run install.bat (Windows), ./install.sh (macOS/Linux), or `npm run setup` first.');
+    throw new Error('Dependencies are missing. Run install.bat (Windows), sh install.sh (macOS/Linux), or `npm run setup` first.');
   }
   const dataDir = options.dataDir ?? path.resolve(ROOT, process.env.MF_DATA_DIR || 'server/data');
   const lockFile = path.join(dataDir, '.launcher.lock');
-  const preferredPort = Number(options.port ?? process.env.PORT) || 8787;
+  const rawPort = options.port !== undefined ? options.port : process.env.PORT;
+  const preferredPort = rawPort === undefined || rawPort === '' ? 8787 : Number(rawPort);
   const noBrowser = Boolean(options.noBrowser || process.env.CI);
   const restart = Boolean(options.restart);
   if (!Number.isInteger(preferredPort) || preferredPort < 1 || preferredPort > 65535) throw new Error('Invalid localhost port.');
