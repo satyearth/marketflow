@@ -214,6 +214,7 @@ export function PremiumChart({ chain, oiUnit = 'lakh' }: ChartProps) {
   const yOf = (p: number) => PAD.top + (1 - p / maxP) * ph;
   const callPath = rows.filter(r => r.call?.ltp != null).map((r, i) => `${i ? 'L' : 'M'}${xOf(r.strike).toFixed(1)},${yOf(r.call!.ltp!).toFixed(1)}`).join('');
   const putPath = rows.filter(r => r.put?.ltp != null).map((r, i) => `${i ? 'L' : 'M'}${xOf(r.strike).toFixed(1)},${yOf(r.put!.ltp!).toFixed(1)}`).join('');
+  const isIndex = chain.kind === 'index';
 
   return (
     <figure className="an-card" aria-label="Strike-level option premiums">
@@ -225,7 +226,7 @@ export function PremiumChart({ chain, oiUnit = 'lakh' }: ChartProps) {
         <line x1={PAD.left} x2={W - PAD.right} y1={PAD.top + ph} y2={PAD.top + ph} stroke="var(--line)" />
         <path d={callPath} fill="none" stroke="var(--down, #dc2626)" strokeWidth="2" />
         <path d={putPath} fill="none" stroke="var(--up, #16a34a)" strokeWidth="2" />
-        <text x={PAD.left - 6} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">₹{fmtOiUnit(maxP, oiUnit)}</text>
+        <text x={PAD.left - 6} y={PAD.top + 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">{isIndex ? `${fmtOiUnit(maxP, oiUnit)} pts` : `₹${fmtOiUnit(maxP, oiUnit)}`}</text>
         <text x={PAD.left - 6} y={PAD.top + ph} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">0</text>
         <text x={PAD.left} y={H - 8} fontSize="9.5" fill="var(--text-muted)">{fmtLevel(minK)}</text>
         <text x={W - PAD.right} y={H - 8} textAnchor="end" fontSize="9.5" fill="var(--text-muted)">{fmtLevel(maxK)}</text>

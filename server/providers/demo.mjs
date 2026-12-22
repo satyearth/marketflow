@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { getLatestTradingSessionDate, isMarketSessionTime } from '../../src/domain/marketSession.ts';
+import { getLatestTradingSessionDate, isMarketSessionTime, marketSessionBounds } from '../../src/domain/marketSession.ts';
 
 const MINUTE = 60_000;
 const SESSION_MINUTES = 375; // 09:15 to 15:30
@@ -182,6 +182,9 @@ function cdf(x) {
   return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y);
 }
 export function blackScholes(spot, strike, years, vol, call, rate = 0.065) {
+  // Simulation-only floors for smooth synthetic demo quotes (distinct from the
+  // analytical engine in optionChainModel.ts, which uses a 1-minute time floor
+  // and no ₹0.05 minimum price floor).
   const t = Math.max(years, 0.5 / 365);
   const volSqrtT = vol * Math.sqrt(t);
   const d1 = (Math.log(spot / strike) + (rate + 0.5 * vol * vol) * t) / volSqrtT;
@@ -239,7 +242,11 @@ export function createDemoProvider(universe) {
       const random = seeded(`chain|${session}|${u.symbol}|${expiry}`);
       const step = stepOf(u, day.prevClose);
       const atm = Math.round(spot / step) * step;
-      const years = Math.max(0, (Date.parse(`${expiry}T15:30:00+05:30`) - now) / (365 * 86_400_000));
+      const expiryDayMs = Date.parse(`${expiry}T00:00:00Z`);
+      const expiryCloseMs = Number.isFinite(expiryDayMs) ? marketSessionBounds(expiryDayMs).close : NaN;
+      const years = Number.isFinite(expiryCloseMs)
+        ? Math.max(0, (expiryCloseMs - now) / (365 * 86_400_000))
+        : 0;
       const baseIv = u.kind === 'index' ? 0.13 : 0.26 + random() * 0.12;
       const scale = day.u.lot * (u.kind === 'index' ? 9000 : 1400) * (0.6 + random() * 0.8);
       const strikes = [];

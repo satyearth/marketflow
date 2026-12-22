@@ -194,11 +194,15 @@ export function marketSessionBounds(time: number | Date): { open: number; close:
  */
 export function isExpirySettled(expiry: string, time: number | Date = Date.now()): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return false;
+  const day = Date.parse(`${expiry}T00:00:00Z`);
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== expiry) return true;
   const parts = marketParts(time);
   if (expiry < parts.dateKey) return true;
   if (expiry > parts.dateKey) return false;
-  // Expiring today: settled once its own date's derivatives close has passed.
-  return parts.minuteOfDay > marketCloseMinuteFor(time);
+  // Expiring today: settled at or after its own date's derivatives close
+  // (consistent with timeToExpiryYears).
+  const ms = typeof time === 'number' ? time : time.getTime();
+  return ms >= marketSessionBounds(ms).close;
 }
 
 /**

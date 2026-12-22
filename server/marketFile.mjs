@@ -15,6 +15,9 @@ const num = value => (finite(value) ? value : 0);
 const orNull = value => (finite(value) ? value : null);
 const positiveOrNull = value => (finite(value) && value > 0 ? value : null);
 const quantity = v => finite(v) && v >= 0 ? v : null;
+// `round2` is intentionally retained for wire size and display parity on
+// `spot`, `ltp`, `avgPrice`, `iv`, `bid`, and `ask` (pinned by marketFile.test.ts).
+// `strike`, `prevClose`, `dayHigh`, `dayLow`, and `delta` are passed through unrounded.
 const price = v => quantity(v) == null ? null : round2(v);
 const round2 = value => Math.round(value * 100) / 100;
 
