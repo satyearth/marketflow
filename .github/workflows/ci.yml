@@ -26,3 +26,68 @@ jobs:
         env:
           MF_PROVIDER: demo
       - run: npm audit --audit-level=high
+
+  platform-smoke:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      MF_PROVIDER: demo
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Create isolated temp MF_DATA_DIR
+        run: |
+          TMP_DATA_DIR="$(mktemp -d "${RUNNER_TEMP}/mf-smoke.XXXXXX")"
+          echo "MF_DATA_DIR=${TMP_DATA_DIR}" >> "$GITHUB_ENV"
+      - name: Run Unix installer
+        run: sh install.sh
+      - name: Smoke test launcher in demo mode
+        run: |
+          node scripts/launch.mjs --no-browser --port=18811 &
+          SERVER_PID=$!
+          cleanup() {
+            if kill -0 "$SERVER_PID" 2>/dev/null; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
+          node --input-type=module -e '
+            const base = "http://127.0.0.1:18811";
+            const deadline = Date.now() + 30000;
+            let status;
+            while (Date.now() < deadline) {
+              try {
+                const res = await fetch(`${base}/api/status`);
+                if (res.ok) {
+                  status = await res.json();
+                  break;
+                }
+              } catch {}
+              await new Promise(r => setTimeout(r, 500));
+            }
+            if (!status) throw new Error("Timed out waiting for /api/status");
+            if (status.connectionState !== "demo_mode") {
+              throw new Error(`Expected connectionState demo_mode, got ${status.connectionState}`);
+            }
+            const rootRes = await fetch(`${base}/`);
+            if (rootRes.status !== 200) {
+              throw new Error(`Expected HTTP 200 on /, got ${rootRes.status}`);
+            }
+            console.log(`Smoke OK: /api/status connectionState=${status.connectionState}, / HTTP ${rootRes.status}`);
+          '
+
+          kill "$SERVER_PID"
+          wait "$SERVER_PID" || true
+      - name: Clean up temp MF_DATA_DIR
+        if: always() && env.MF_DATA_DIR != ''
+        run: rm -rf "$MF_DATA_DIR"
