@@ -8,6 +8,28 @@ MarketFlow runs on your computer and helps you explore Indian stock and index fu
 - Compare option prices across strikes and expiries and explore strategy payoffs.
 - Track futures contracts and open interest (the number of outstanding positions). Export tables as CSV files.
 
+## Screenshots
+
+*All screenshots below show MarketFlow running locally with simulated Demo Mode data.*
+
+### Market Overview
+![MarketFlow Overview page showing market direction breadth, futures open interest build-up counts, and major index derivatives cards including NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50, and SENSEX](docs/screenshots/market-overview.png)
+
+### Market Flow
+![MarketFlow Market Flow page displaying the intraday 1-hour fan chart across 208 F&O stock futures paths with bullish, rangebound, and bearish trajectories, OI build-up counts, and ranked movers](docs/screenshots/market-flow.png)
+
+### Sectors
+![MarketFlow Sectors page comparing median F&O sector price and OI positioning across 23 equity sectors alongside the constituent stock breakdown for Capital Markets](docs/screenshots/sectors.png)
+
+### Option Chain
+![MarketFlow Option Chain page for NIFTY showing PCR, total call and put OI, heuristic max pain, OI support and resistance, ATM straddle implied move, mean IV, and the strikes heatmap table](docs/screenshots/option-chain.png)
+
+### Futures
+![MarketFlow Futures page showing the NIFTY near-month futures intraday chart with spot reference line, multi-month OI and rollover distribution with basis and annualized carry, and the contracts table](docs/screenshots/futures.png)
+
+### Open Interest
+![MarketFlow Open Interest page showing build-up summary counts, a price change versus OI change quadrant scatter plot across 217 underlyings, and the build-up distribution chart](docs/screenshots/open-interest.png)
+
 ## What you need
 
 Windows, macOS or Linux, a modern browser, and an internet connection for installation. MarketFlow needs [Node.js](https://nodejs.org/) 22.18.0 or newer with npm, which comes with Node.js.
